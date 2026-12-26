@@ -1,0 +1,29 @@
+# Gradle & Build outputs
+.gradle/
+build/
+*/build/
+app/build/
+.cxx/
+captures/
+
+# Local environment & IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Signing keys & secrets (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+signing.properties
+google-services.json
+service-account*.json
+
+# Temporary / generated emulator captures outside docs
+*.hprof
+*.apk
+*.aab
