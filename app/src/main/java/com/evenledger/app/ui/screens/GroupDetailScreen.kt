@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +55,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,13 +63,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -82,6 +81,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -104,10 +105,15 @@ import com.evenledger.app.domain.model.Settlement
 import com.evenledger.app.ui.components.CategoryBreakdownChart
 import com.evenledger.app.ui.components.CurrencyPickerSheet
 import com.evenledger.app.ui.components.EmptyStateCard
+import com.evenledger.app.ui.components.GlassFilterPill
+import com.evenledger.app.ui.components.GlassSearchBar
 import com.evenledger.app.ui.components.GroupIconBadge
 import com.evenledger.app.ui.components.MemberAvatar
 import com.evenledger.app.ui.components.NetBalanceBadge
 import com.evenledger.app.ui.components.categoryIcon
+import com.evenledger.app.ui.theme.GlassCard
+import com.evenledger.app.ui.theme.GlassGradientButton
+import com.evenledger.app.ui.theme.LocalGlassTokens
 import com.evenledger.app.ui.theme.LocalLedgerColors
 import com.evenledger.app.ui.theme.tabular
 import com.evenledger.app.ui.viewmodel.GroupDetailTab
@@ -137,7 +143,6 @@ fun GroupDetailScreen(
     onEditGroup: (GroupLedgerSummary) -> Unit,
     onArchiveGroup: (groupId: Long, archived: Boolean) -> Unit,
     onDeleteGroup: (Long) -> Unit,
-    onOpenProUpgrade: () -> Unit,
     onExportCsv: (android.content.Context, android.net.Uri) -> Unit,
     onExportPdf: (android.content.Context, android.net.Uri) -> Unit,
     onShareSummaryText: () -> String?,
@@ -179,7 +184,8 @@ fun GroupDetailScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -244,19 +250,12 @@ fun GroupDetailScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = {
-                                        val suffix = if (uiState.isProUnlocked) "" else " (${uiState.freePdfExportsRemaining} free left)"
-                                        Text("Export PDF Report$suffix")
-                                    },
+                                    text = { Text("Export PDF Report") },
                                     leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        if (!uiState.isProUnlocked && uiState.freePdfExportsRemaining <= 0) {
-                                            onOpenProUpgrade()
-                                        } else {
-                                            val safeName = summary.group.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                                            pdfLauncher.launch("${safeName}_EvenLedger_Report.pdf")
-                                        }
+                                        val safeName = summary.group.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                                        pdfLauncher.launch("${safeName}_EvenLedger_Report.pdf")
                                     }
                                 )
                                 DropdownMenuItem(
@@ -303,20 +302,24 @@ fun GroupDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 )
             )
         },
         floatingActionButton = {
             if (summary != null) {
-                ExtendedFloatingActionButton(
+                GlassGradientButton(
                     onClick = { onOpenAddExpense(summary.group.id) },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("Add Expense") },
-                    modifier = Modifier.semantics { contentDescription = "Add Expense" },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                    modifier = Modifier.semantics { contentDescription = "Add Expense" }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Add Expense", maxLines = 1)
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -356,13 +359,60 @@ fun GroupDetailScreen(
                 ) {
                     GroupSummaryBanner(summary = summary)
 
-                    PrimaryTabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
+                    val tokens = LocalGlassTokens.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(tokens.secondaryChipFill)
+                            .border(1.dp, tokens.secondaryChipBorder, RoundedCornerShape(50))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         GroupDetailTab.entries.forEach { tab ->
-                            Tab(
-                                selected = uiState.selectedTab == tab,
-                                onClick = { onSelectTab(tab) },
-                                text = { Text(tab.label) }
-                            )
+                            val selected = uiState.selectedTab == tab
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .then(
+                                        if (selected) Modifier
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(
+                                                            alpha = if (tokens.isDark) 0.85f else 0.94f
+                                                        ),
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(
+                                                            alpha = if (tokens.isDark) 0.65f else 0.78f
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                                RoundedCornerShape(50)
+                                            )
+                                        else Modifier
+                                    )
+                                    .clickable { onSelectTab(tab) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
 
@@ -497,12 +547,12 @@ private fun GroupSummaryBanner(summary: GroupLedgerSummary) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        GlassCard(
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+            shape = RoundedCornerShape(18.dp),
+            elevated = true
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = "Total Group Spend",
                     style = MaterialTheme.typography.labelSmall,
@@ -545,39 +595,28 @@ private fun ExpensesTabContent(
     ) {
         if (summary.expenses.isNotEmpty()) {
             item(key = "expense_search") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search expenses or notes...") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassSearchBar(
+                        query = searchQuery,
+                        placeholder = "Search expenses or notes...",
+                        onQueryChange = onSearchChange
                     )
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
+                        GlassFilterPill(
+                            text = "All",
                             selected = categoryFilter == null,
-                            onClick = { onCategoryFilterChange(null) },
-                            label = { Text("All") }
+                            onClick = { onCategoryFilterChange(null) }
                         )
                         ExpenseCategory.entries.forEach { cat ->
-                            FilterChip(
+                            GlassFilterPill(
+                                text = cat.label,
                                 selected = categoryFilter == cat,
                                 onClick = {
                                     onCategoryFilterChange(if (categoryFilter == cat) null else cat)
-                                },
-                                label = { Text(cat.label) }
+                                }
                             )
                         }
                     }
@@ -655,13 +694,10 @@ private fun ExpenseCard(
         paid - owed
     } else 0L
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier
@@ -670,19 +706,21 @@ private fun ExpenseCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer
+            val tokens = LocalGlassTokens.current
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
+                    .border(1.dp, tokens.borderBrush, RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = categoryIcon(expense.category),
-                        contentDescription = expense.category.label,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                Icon(
+                    imageVector = categoryIcon(expense.category),
+                    contentDescription = expense.category.label,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
             }
 
             Column(
@@ -769,10 +807,9 @@ private fun BalancesTabContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "simplify_toggle") {
-            Surface(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                shape = RoundedCornerShape(20.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -835,11 +872,10 @@ private fun BalancesTabContent(
                 transfers,
                 key = { "${it.fromMember.id}-${it.toMember.id}-${it.amountBaseMinor}" }
             ) { transfer ->
-                Surface(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(20.dp),
+                    elevated = true
                 ) {
                     Row(
                         modifier = Modifier
@@ -887,10 +923,9 @@ private fun BalancesTabContent(
         }
 
         items(summary.balances, key = { it.member.id }) { bal ->
-            Surface(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -959,11 +994,9 @@ private fun SettlementRowCard(
     val toName = memberById[settlement.toMemberId]?.name ?: "Member"
     val dateStr = LocalDate.ofEpochDay(settlement.settledDateEpochDay).format(shortDateFormatter)
 
-    Surface(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1040,10 +1073,10 @@ private fun InsightsAndFxTabContent(
 
         if (summary.expenses.isNotEmpty()) {
             item(key = "member_comparison") {
-                Surface(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    shape = RoundedCornerShape(24.dp),
+                    elevated = true
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1102,10 +1135,9 @@ private fun InsightsAndFxTabContent(
         }
 
         item(key = "fx_rates_card") {
-            Surface(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                shape = RoundedCornerShape(24.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -1127,7 +1159,7 @@ private fun InsightsAndFxTabContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        OutlinedButton(onClick = onAddFxCurrency) {
+                        OutlinedButton(onClick = onAddFxCurrency, shape = RoundedCornerShape(50)) {
                             Icon(Icons.Outlined.CurrencyExchange, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.size(6.dp))
                             Text("Add Rate")

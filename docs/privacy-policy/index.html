@@ -6,23 +6,23 @@
   <title>Privacy Policy — EvenLedger</title>
   <style>
     :root {
-      --bg: #f6faf7;
-      --card: #ffffff;
+      --bg: #eef8f4;
+      --card: rgba(255, 255, 255, 0.85);
       --text: #13211c;
       --muted: #4b6159;
-      --accent: #0f3d33;
-      --mint: #e0f3eb;
-      --border: #d7e5de;
+      --accent: #0f5243;
+      --mint: #d9f2e7;
+      --border: #cfe4da;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0c1512;
-        --card: #13201b;
+        --bg: #07120f;
+        --card: rgba(20, 39, 34, 0.85);
         --text: #eaf4ef;
         --muted: #a4bdb3;
-        --accent: #6cd6b0;
-        --mint: #163329;
-        --border: #253d34;
+        --accent: #79dbba;
+        --mint: #14362b;
+        --border: #254439;
       }
     }
     * { box-sizing: border-box; }
@@ -30,7 +30,7 @@
       margin: 0;
       padding: 24px 16px 56px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: linear-gradient(160deg, var(--mint), var(--bg));
       color: var(--text);
       line-height: 1.6;
     }
@@ -39,8 +39,9 @@
       margin: 0 auto;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 24px;
       padding: 32px 28px;
+      box-shadow: 0 12px 36px rgba(15, 61, 51, 0.10);
     }
     .badge {
       display: inline-block;
@@ -48,7 +49,7 @@
       color: var(--accent);
       font-size: 13px;
       font-weight: 600;
-      padding: 4px 12px;
+      padding: 5px 12px;
       border-radius: 999px;
       margin-bottom: 10px;
     }
@@ -73,7 +74,7 @@
 </head>
 <body>
   <main>
-    <div class="badge">Offline-First • Zero Dangerous Permissions</div>
+    <div class="badge">100% Free • Offline-First • Zero Permissions</div>
     <h1>Privacy Policy for EvenLedger</h1>
     <div class="meta">
       <strong>Effective Date:</strong> December 27, 2026<br />
@@ -83,14 +84,14 @@
 
     <h2>1. Overview</h2>
     <p>
-      EvenLedger is designed from the ground up as an <strong>offline-first, privacy-respecting</strong>
-      shared expense and trip ledger. You do not need to create an account, sign in, or connect to any
-      developer-operated server to use EvenLedger.
+      EvenLedger is designed from the ground up as a <strong>100% free, offline-first, privacy-respecting</strong>
+      shared expense and trip ledger. You do not need to create an account, sign in, pay any fees, or connect to
+      any internet server to use EvenLedger.
     </p>
 
-    <h2>2. Data Stored on Your Device</h2>
+    <h2>2. Zero Data Collection &amp; Local-Only Storage</h2>
     <p>
-      All ledger data you create in EvenLedger is stored <strong>locally on your device</strong> in a
+      All ledger data you create in EvenLedger is stored <strong>exclusively on your device</strong> in a
       private SQLite database and DataStore preferences:
     </p>
     <ul>
@@ -100,47 +101,41 @@
       <li>Optional receipt images you choose via the Android System Photo Picker (copied into app-private storage so they remain accessible offline)</li>
     </ul>
     <p>
-      The developer <strong>cannot access, read, collect, or transmit</strong> any of your ledger entries,
-      member names, or receipt photos.
+      The developer <strong>never collects, reads, stores, sells, or transmits</strong> any of your ledger entries,
+      personal details, analytics, crash logs, or receipt photos.
     </p>
 
-    <h2>3. Permissions &amp; System APIs Used</h2>
-    <p>EvenLedger requests <strong>zero dangerous Android permissions</strong>:</p>
+    <h2>3. Zero Permissions Requested</h2>
+    <p>EvenLedger requests <strong>zero dangerous, storage, or network permissions</strong>:</p>
     <ul>
-      <li><strong>No</strong> Camera, Microphone, Location, Contacts, SMS, Call Log, Notification, or Broad Storage permissions are requested.</li>
-      <li><strong>Receipt Attachments:</strong> Uses the privacy-preserving <strong>Android Photo Picker</strong>, granting access only to the specific image you pick.</li>
-      <li><strong>Backups &amp; Exports (JSON, CSV, PDF):</strong> Uses the <strong>Android Storage Access Framework (SAF)</strong> so exported files are saved only to the exact location you choose.</li>
+      <li><strong>No</strong> <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, Camera, Microphone, Location, Contacts, SMS, Call Log, Notification, or Broad Storage permissions are declared.</li>
+      <li><strong>Receipt Attachments:</strong> Uses the privacy-preserving <strong>Android Photo Picker</strong>, granting access only to the specific image you select.</li>
+      <li><strong>Backups &amp; Exports (JSON, CSV, PDF):</strong> Uses the <strong>Android Storage Access Framework (SAF)</strong> so exported files are saved only to the exact folder you select.</li>
     </ul>
 
-    <h2>4. Optional In-App Purchase (Google Play Billing)</h2>
+    <h2>4. Zero Payments, Zero Ads, Zero Trackers</h2>
     <p>
-      EvenLedger offers an optional one-time Pro unlock (<code>evenledger_pro_lifetime</code>)
-      processed exclusively by <strong>Google Play Billing</strong>:
+      EvenLedger includes <strong>zero</strong> in-app purchases, <strong>zero</strong> payment SDKs,
+      <strong>zero</strong> advertising networks, and <strong>zero</strong> analytics or tracking SDKs.
     </p>
-    <ul>
-      <li>Payment details and purchase verification are handled directly by Google Play; EvenLedger never sees your UPI, card, or Google account billing credentials.</li>
-      <li>Google Play's official Billing Library may communicate with Google Play servers to query product pricing, process purchases, restore entitlements, and transmit standard Play Billing SDK diagnostics under the <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
-      <li>EvenLedger includes <strong>zero</strong> third-party advertising SDKs, behavioral analytics SDKs, or social trackers.</li>
-    </ul>
 
     <h2>5. Data Retention &amp; Deletion</h2>
-    <p>Because your data resides exclusively on your device:</p>
     <ul>
       <li>You may delete individual expenses, settlements, receipt attachments, or entire groups inside the app at any time.</li>
       <li>Uninstalling EvenLedger removes all app-private database records and stored receipt photos.</li>
-      <li>Any JSON, CSV, or PDF files you manually export remain under your direct file control.</li>
+      <li>Any JSON, CSV, or PDF files you manually export remain under your direct control.</li>
     </ul>
 
     <h2>6. Children's Privacy</h2>
     <p>
-      EvenLedger does not knowingly collect personal information from anyone, including children under 13
+      EvenLedger does not collect personal information from anyone, including children under 13
       (or the applicable age of digital consent in your jurisdiction).
     </p>
 
     <h2>7. Changes to This Policy</h2>
     <p>
-      If future versions introduce optional cloud sync or new features that handle data differently,
-      this Privacy Policy and the Google Play Data Safety section will be updated prior to release.
+      If future versions introduce optional online features that collect or transmit data, this Privacy Policy will
+      be updated prior to release.
     </p>
   </main>
 </body>

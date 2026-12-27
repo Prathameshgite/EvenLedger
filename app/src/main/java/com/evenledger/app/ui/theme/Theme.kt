@@ -135,6 +135,11 @@ fun EvenLedgerTheme(
     }
 
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
+    val glassTokens = buildGlassTokens(
+        isDark = darkTheme,
+        colorScheme = colorScheme,
+        useDynamicColor = useDynamicColor
+    )
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -149,11 +154,18 @@ fun EvenLedgerTheme(
         }
     }
 
-    CompositionLocalProvider(LocalLedgerColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalLedgerColors provides semanticColors,
+        LocalGlassTokens provides glassTokens
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = EvenLedgerTypography,
-            content = content
-        )
+            typography = EvenLedgerTypography
+        ) {
+            CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides colorScheme.onBackground,
+                content = content
+            )
+        }
     }
 }

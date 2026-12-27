@@ -17,7 +17,7 @@ class EvenLedgerViewModelFactory(
                 HomeViewModel(container.ledgerRepository, container.preferencesRepository) as T
             }
             modelClass.isAssignableFrom(GroupDetailViewModel::class.java) -> {
-                GroupDetailViewModel(container.ledgerRepository, container.preferencesRepository) as T
+                GroupDetailViewModel(container.ledgerRepository) as T
             }
             modelClass.isAssignableFrom(AddExpenseViewModel::class.java) -> {
                 AddExpenseViewModel(
@@ -29,8 +29,7 @@ class EvenLedgerViewModelFactory(
             modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
                 SettingsViewModel(
                     preferencesRepository = container.preferencesRepository,
-                    ledgerRepository = container.ledgerRepository,
-                    proEntitlementManager = container.proEntitlementManager
+                    ledgerRepository = container.ledgerRepository
                 ) as T
             }
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

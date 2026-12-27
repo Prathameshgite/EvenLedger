@@ -56,6 +56,7 @@ import com.evenledger.app.domain.model.Member
 import com.evenledger.app.ui.components.CurrencyPickerSheet
 import com.evenledger.app.ui.components.GroupIconBadge
 import com.evenledger.app.ui.components.MemberAvatar
+import com.evenledger.app.ui.theme.GlassCard
 import com.evenledger.app.ui.theme.MemberSwatches
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,14 +98,13 @@ fun GroupEditorDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        GlassCard(
             modifier = Modifier
                 .padding(horizontal = 16.dp, vertical = 24.dp)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 4.dp
+            elevated = true
         ) {
             Column(
                 modifier = Modifier

@@ -1,12 +1,9 @@
 package com.evenledger.app.ui.viewmodel
 
-import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.evenledger.app.data.billing.ProBillingState
-import com.evenledger.app.data.billing.ProEntitlementManager
 import com.evenledger.app.data.preferences.UserPreferences
 import com.evenledger.app.data.preferences.UserPreferencesRepository
 import com.evenledger.app.data.repository.LedgerRepository
@@ -22,15 +19,13 @@ import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
-    val proState: ProBillingState = ProBillingState(),
     val statusMessage: String? = null,
     val isBusy: Boolean = false
 )
 
 class SettingsViewModel(
     private val preferencesRepository: UserPreferencesRepository,
-    private val ledgerRepository: LedgerRepository,
-    private val proEntitlementManager: ProEntitlementManager
+    private val ledgerRepository: LedgerRepository
 ) : ViewModel() {
 
     private val statusMessage = MutableStateFlow<String?>(null)
@@ -38,15 +33,13 @@ class SettingsViewModel(
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
-        proEntitlementManager.state,
         statusMessage,
         isBusy
-    ) { prefs, pro, msg, busy ->
+    ) { prefs, msg, busy ->
         SettingsUiState(
             preferences = prefs,
-            proState = pro,
-            statusMessage = msg ?: pro.statusMessage,
-            isBusy = busy || pro.isBusy
+            statusMessage = msg,
+            isBusy = busy
         )
     }.stateIn(
         scope = viewModelScope,
@@ -64,18 +57,6 @@ class SettingsViewModel(
 
     fun setDefaultCurrency(code: String) {
         viewModelScope.launch { preferencesRepository.setDefaultCurrency(code) }
-    }
-
-    fun initializeBilling() {
-        proEntitlementManager.initializeBilling()
-    }
-
-    fun launchProPurchase(activity: Activity) {
-        proEntitlementManager.launchPurchase(activity)
-    }
-
-    fun restorePurchases() {
-        proEntitlementManager.restorePurchases()
     }
 
     fun exportBackupToUri(context: Context, uri: Uri) {
@@ -120,6 +101,5 @@ class SettingsViewModel(
 
     fun clearStatusMessage() {
         statusMessage.value = null
-        proEntitlementManager.clearMessage()
     }
 }

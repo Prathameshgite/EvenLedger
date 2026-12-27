@@ -56,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,6 +80,7 @@ import com.evenledger.app.domain.model.SplitMode
 import com.evenledger.app.ui.components.CurrencyPickerSheet
 import com.evenledger.app.ui.components.MemberAvatar
 import com.evenledger.app.ui.components.categoryIcon
+import com.evenledger.app.ui.theme.GlassCard
 import com.evenledger.app.ui.theme.tabular
 import com.evenledger.app.ui.viewmodel.AddExpenseUiState
 import com.evenledger.app.ui.viewmodel.AddExpenseViewModel
@@ -115,9 +118,11 @@ fun AddExpenseScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Cancel")
@@ -335,9 +340,9 @@ private fun ExpenseCoreDetailsSection(
     val draft = uiState.draft
     val isForeignCurrency = !draft.currencyCode.equals(uiState.baseCurrencyCode, ignoreCase = true)
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    GlassCard(
+        shape = RoundedCornerShape(24.dp),
+        elevated = true,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -350,7 +355,7 @@ private fun ExpenseCoreDetailsSection(
                 value = draft.title,
                 onValueChange = viewModel::onTitleChange,
                 label = { Text("Title") },
-                placeholder = { Text("e.g., Dinner at Harbor Kitchen") },
+                placeholder = { Text("e.g., Dinner at Beach Shack") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -550,9 +555,8 @@ private fun ExpensePayersAndSplitsSection(
     val draft = uiState.draft
 
     // Payer Section
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    GlassCard(
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -620,9 +624,8 @@ private fun ExpensePayersAndSplitsSection(
     }
 
     // Split Mode Section
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    GlassCard(
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -784,10 +787,8 @@ private fun ExpensePayersAndSplitsSection(
 
                 SplitMode.ITEMIZED -> {
                     draft.itemizedRows.forEachIndexed { idx, row ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        GlassCard(
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(

@@ -1,10 +1,11 @@
 package com.evenledger.app.ui.screens
 
-import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CurrencyExchange
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,15 +33,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +59,9 @@ import com.evenledger.app.BuildConfig
 import com.evenledger.app.domain.model.CurrencyCatalog
 import com.evenledger.app.domain.model.ThemeMode
 import com.evenledger.app.ui.components.CurrencyPickerSheet
+import com.evenledger.app.ui.theme.GlassCard
+import com.evenledger.app.ui.theme.GlassGradientButton
+import com.evenledger.app.ui.theme.LocalGlassTokens
 import com.evenledger.app.ui.viewmodel.SettingsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,8 +73,6 @@ fun SettingsScreen(
     onSetDefaultCurrency: (String) -> Unit,
     onExportJsonBackup: (android.content.Context, android.net.Uri) -> Unit,
     onRestoreJsonBackup: (android.content.Context, android.net.Uri) -> Unit,
-    onLaunchProPurchase: (Activity) -> Unit,
-    onRestorePurchases: () -> Unit,
     onClearMessage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -83,7 +80,7 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showCurrencyPicker by remember { mutableStateOf(false) }
     var pendingRestoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var showProSheet by remember { mutableStateOf(false) }
+    val tokens = LocalGlassTokens.current
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage
@@ -107,13 +104,19 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Settings & Backups") },
+                title = {
+                    Text(
+                        text = "Settings & Backups",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 )
             )
         }
@@ -137,69 +140,48 @@ fun SettingsScreen(
                     }
                 }
 
-                // Pro Upgrade Card
-                item(key = "pro_card") {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                // Free & Open Ledger Highlight
+                item(key = "free_banner") {
+                    GlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        selected = true,
+                        elevated = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (uiState.proState.isProUnlocked) {
-                                        Icons.Outlined.CheckCircle
-                                    } else {
-                                        Icons.Outlined.StarOutline
-                                    },
+                                    imageVector = Icons.Outlined.CheckCircle,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (uiState.proState.isProUnlocked) {
-                                        "EvenLedger Pro Active"
-                                    } else {
-                                        "EvenLedger Pro • One-Time Unlock"
-                                    },
+                                    text = "100% Free & Offline Forever",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Text(
-                                text = if (uiState.proState.isProUnlocked) {
-                                    "Thank you for supporting independent offline software. Unlimited PDF settlement reports and receipt archives are unlocked forever."
-                                } else {
-                                    "Core groups, unlimited expenses, itemized splitting, CSV, and JSON backups are free forever. Unlock unlimited PDF reports with a single ${uiState.proState.formattedPrice} purchase — no subscriptions."
-                                },
+                                text = "Unlimited groups, unlimited daily expenses, all 5 split modes, PDF settlement reports, CSV exports, receipt photos, and JSON backups — with zero ads and zero paywalls.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (!uiState.proState.isProUnlocked) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = { showProSheet = true }) {
-                                        Text("View Pro (${uiState.proState.formattedPrice})")
-                                    }
-                                    OutlinedButton(onClick = onRestorePurchases) {
-                                        Text("Restore")
-                                    }
-                                }
-                            }
                         }
                     }
                 }
 
                 // Appearance
                 item(key = "appearance") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    GlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        elevated = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -214,27 +196,58 @@ fun SettingsScreen(
                                 Text("Appearance & Defaults", style = MaterialTheme.typography.titleMedium)
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Theme", style = MaterialTheme.typography.labelLarge)
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    ThemeMode.entries.forEachIndexed { idx, mode ->
-                                        SegmentedButton(
-                                            selected = uiState.preferences.themeMode == mode,
-                                            onClick = { onSetThemeMode(mode) },
-                                            shape = SegmentedButtonDefaults.itemShape(
-                                                index = idx,
-                                                count = ThemeMode.entries.size
-                                            ),
-                                            label = {
-                                                Text(
-                                                    when (mode) {
-                                                        ThemeMode.SYSTEM -> "System"
-                                                        ThemeMode.LIGHT -> "Light"
-                                                        ThemeMode.DARK -> "Dark"
-                                                    }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .background(tokens.secondaryChipFill)
+                                        .border(1.dp, tokens.secondaryChipBorder, RoundedCornerShape(50))
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ThemeMode.entries.forEach { mode ->
+                                        val selected = uiState.preferences.themeMode == mode
+                                        val label = when (mode) {
+                                            ThemeMode.SYSTEM -> "System"
+                                            ThemeMode.LIGHT -> "Light"
+                                            ThemeMode.DARK -> "Dark"
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(50))
+                                                .then(
+                                                    if (selected) Modifier
+                                                        .background(
+                                                            MaterialTheme.colorScheme.primaryContainer.copy(
+                                                                alpha = if (tokens.isDark) 0.85f else 0.94f
+                                                            )
+                                                        )
+                                                        .border(
+                                                            1.dp,
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                                            RoundedCornerShape(50)
+                                                        )
+                                                    else Modifier
                                                 )
-                                            }
-                                        )
+                                                .clickable { onSetThemeMode(mode) }
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -248,9 +261,9 @@ fun SettingsScreen(
                                     Text("Dynamic color (Material You)", style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            "Blend with your device wallpaper palette"
+                                            "Blend frosted glass with wallpaper palette"
                                         } else {
-                                            "Uses curated Editorial Mint palette on Android < 12"
+                                            "Uses Alpine Mint glass palette on Android < 12"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,7 +276,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            HorizontalDivider()
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                             val spec = CurrencyCatalog.of(uiState.preferences.defaultCurrencyCode)
                             Row(
@@ -279,7 +292,11 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                OutlinedButton(onClick = { showCurrencyPicker = true }) {
+                                OutlinedButton(
+                                    onClick = { showCurrencyPicker = true },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.background(tokens.secondaryChipFill, RoundedCornerShape(50))
+                                ) {
                                     Icon(
                                         Icons.Outlined.CurrencyExchange,
                                         contentDescription = null,
@@ -295,9 +312,8 @@ fun SettingsScreen(
 
                 // Offline Backup & Restore
                 item(key = "backups") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    GlassCard(
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -320,21 +336,24 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
-                                    onClick = {
-                                        backupExportLauncher.launch("EvenLedger_Backup.json")
-                                    },
+                                GlassGradientButton(
+                                    onClick = { backupExportLauncher.launch("EvenLedger_Backup.json") },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Text("Export JSON")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text("Export JSON")
+                                    }
                                 }
                                 OutlinedButton(
-                                    onClick = {
-                                        backupRestoreLauncher.launch(arrayOf("application/json", "text/plain"))
-                                    },
-                                    modifier = Modifier.weight(1f)
+                                    onClick = { backupRestoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .background(tokens.secondaryChipFill, RoundedCornerShape(50))
                                 ) {
                                     Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.size(6.dp))
@@ -347,10 +366,8 @@ fun SettingsScreen(
 
                 // Privacy Guarantee
                 item(key = "privacy") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    GlassCard(
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -362,11 +379,11 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Outlined.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Privacy & Permission Guarantee", style = MaterialTheme.typography.titleMedium)
+                                Text("Privacy & Zero-Permission Guarantee", style = MaterialTheme.typography.titleMedium)
                             }
                             Text(
-                                text = "• Zero dangerous permissions requested (no camera, contacts, location, or storage permissions).\n" +
-                                    "• Zero account login, zero analytics trackers, zero ads.\n" +
+                                text = "• Zero Android permissions requested (no camera, contacts, location, storage, or internet permissions).\n" +
+                                    "• Zero account login, zero analytics trackers, zero ads, zero billing SDKs.\n" +
                                     "• All ledger calculations and exports run 100% locally on your device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -411,87 +428,5 @@ fun SettingsScreen(
                 TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancel") }
             }
         )
-    }
-
-    if (showProSheet) {
-        ProUpgradeSheet(
-            price = uiState.proState.formattedPrice,
-            onDismiss = { showProSheet = false },
-            onPurchase = {
-                showProSheet = false
-                (context as? Activity)?.let(onLaunchProPurchase)
-            },
-            onRestore = {
-                showProSheet = false
-                onRestorePurchases()
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProUpgradeSheet(
-    price: String,
-    onDismiss: () -> Unit,
-    onPurchase: () -> Unit,
-    onRestore: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "EvenLedger Pro — $price",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text(
-                text = "Pay once, own forever. Keep your shared expenses private and ad-free while supporting ongoing offline updates.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Included in Pro:", style = MaterialTheme.typography.titleSmall)
-                    Text("• Unlimited multi-page PDF Settlement Reports", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Unlimited local receipt photo attachments", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Support independent privacy-first Android development", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Button(
-                onClick = onPurchase,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Unlock Lifetime Pro ($price)")
-            }
-            TextButton(
-                onClick = onRestore,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text("Already purchased? Restore")
-            }
-        }
     }
 }

@@ -4,10 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.evenledger.app.data.billing.ProEntitlementManager
 import com.evenledger.app.data.export.CsvExporter
 import com.evenledger.app.data.export.PdfReportExporter
-import com.evenledger.app.data.preferences.UserPreferencesRepository
 import com.evenledger.app.data.repository.LedgerRepository
 import com.evenledger.app.domain.format.MoneyFormatter
 import com.evenledger.app.domain.format.TextSummaryFormatter
@@ -39,15 +37,12 @@ data class GroupDetailUiState(
     val searchQuery: String = "",
     val selectedCategoryFilter: ExpenseCategory? = null,
     val filteredExpenses: List<Expense> = emptyList(),
-    val freePdfExportsRemaining: Int = ProEntitlementManager.FREE_PDF_LIMIT,
-    val isProUnlocked: Boolean = false,
     val statusMessage: String? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupDetailViewModel(
-    private val ledgerRepository: LedgerRepository,
-    private val preferencesRepository: UserPreferencesRepository
+    private val ledgerRepository: LedgerRepository
 ) : ViewModel() {
 
     private val currentGroupId = MutableStateFlow<Long?>(null)
@@ -63,7 +58,6 @@ class GroupDetailViewModel(
     val uiState: StateFlow<GroupDetailUiState> = combine(
         currentGroupId,
         summaryFlow,
-        preferencesRepository.preferences,
         selectedTab,
         searchQuery,
         categoryFilter,
@@ -71,11 +65,10 @@ class GroupDetailViewModel(
     ) { values ->
         val groupId = values[0] as Long?
         val summary = values[1] as GroupLedgerSummary?
-        val prefs = values[2] as com.evenledger.app.data.preferences.UserPreferences
-        val tab = values[3] as GroupDetailTab
-        val query = values[4] as String
-        val catFilter = values[5] as ExpenseCategory?
-        val message = values[6] as String?
+        val tab = values[2] as GroupDetailTab
+        val query = values[3] as String
+        val catFilter = values[4] as ExpenseCategory?
+        val message = values[5] as String?
 
         val q = query.trim().lowercase()
         val filtered = summary?.expenses.orEmpty().filter { exp ->
@@ -93,8 +86,6 @@ class GroupDetailViewModel(
             searchQuery = query,
             selectedCategoryFilter = catFilter,
             filteredExpenses = filtered,
-            freePdfExportsRemaining = (ProEntitlementManager.FREE_PDF_LIMIT - prefs.freePdfExportsUsed).coerceAtLeast(0),
-            isProUnlocked = prefs.proUnlocked,
             statusMessage = message
         )
     }.stateIn(
@@ -226,9 +217,6 @@ class GroupDetailViewModel(
                 }
             }
             if (result.isSuccess) {
-                if (!uiState.value.isProUnlocked) {
-                    preferencesRepository.incrementFreePdfExportsUsed()
-                }
                 statusMessage.value = "PDF settlement report saved."
             } else {
                 statusMessage.value = result.exceptionOrNull()?.message ?: "PDF export failed."
