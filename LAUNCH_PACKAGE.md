@@ -29,11 +29,9 @@ $pw = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
     )
 )
 
-.\gradlew.bat assembleRelease `
-  -Pandroid.injected.signing.store.file="$env:USERPROFILE\keystores\evenledger-release.jks" `
-  -Pandroid.injected.signing.store.password="$pw" `
-  -Pandroid.injected.signing.key.alias="evenledger-release" `
-  -Pandroid.injected.signing.key.password="$pw"
+.\gradlew.bat assembleRelease --no-daemon "-Pandroid.injected.signing.store.file=$env:USERPROFILE\keystores\evenledger-release.jks" "-Pandroid.injected.signing.store.password=$pw" "-Pandroid.injected.signing.key.alias=evenledger-release" "-Pandroid.injected.signing.key.password=$pw"
+
+Remove-Variable pw
 ```
 Signed `.apk` output:
 `app\build\outputs\apk\release\app-release.apk`
