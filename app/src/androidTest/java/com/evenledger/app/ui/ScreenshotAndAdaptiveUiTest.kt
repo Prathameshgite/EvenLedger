@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -98,6 +99,20 @@ class ScreenshotAndAdaptiveUiTest {
         }
         snap("04_balances_light")
 
+        // Extra verification: Settle Up modal with blurred backdrop + UPI Copy Helper
+        composeRule.onAllNodesWithText("Settle").onFirst().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Record Settlement").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Select Aarav as recipient so his sample UPI ID (aarav@upi) displays Copy UPI / Copy Amt
+        composeRule.onAllNodesWithText("Aarav").onLast().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Copy UPI").fetchSemanticsNodes().isNotEmpty()
+        }
+        snap("11_settle_upi_blur_light")
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+
         // 5. Charts & FX Tab
         composeRule.onNodeWithText("Charts & FX").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -141,6 +156,15 @@ class ScreenshotAndAdaptiveUiTest {
             composeRule.onAllNodesWithText("Goa Weekend Trip").fetchSemanticsNodes().isNotEmpty()
         }
         snap("08_home_dark")
+
+        // Extra verification: New Group modal with blurred dark backdrop + frosted high-opacity card
+        composeRule.onNodeWithText("New Group", useUnmergedTree = true).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("New Shared Group").fetchSemanticsNodes().isNotEmpty()
+        }
+        snap("10_new_group_blur_dark")
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
 
         // 9. Rotate to opposite orientation using UiAutomation (works even on API 36 sw>=600dp)
         val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation

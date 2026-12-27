@@ -42,7 +42,9 @@ data class Group(
     val isArchived: Boolean,
     val simplifyDebts: Boolean,
     val createdAtEpochMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val budgetBaseMinor: Long? = null,
+    val isPinned: Boolean = false
 )
 
 data class Member(
@@ -52,7 +54,19 @@ data class Member(
     val colorIndex: Int,
     val isSelf: Boolean,
     val isArchived: Boolean,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val upiId: String? = null
+)
+
+data class ExpenseTemplate(
+    val id: Long,
+    val groupId: Long,
+    val title: String,
+    val category: ExpenseCategory,
+    val amountMinor: Long,
+    val currencyCode: String,
+    val paidByMemberId: Long?,
+    val createdAtEpochMs: Long
 )
 
 data class FxRate(
@@ -145,7 +159,8 @@ data class GroupLedgerSummary(
     val directTransfers: List<DebtTransfer>,
     val totalGroupSpendBaseMinor: Long,
     val selfNetBalanceBaseMinor: Long,
-    val categorySpendBaseMinor: Map<ExpenseCategory, Long>
+    val categorySpendBaseMinor: Map<ExpenseCategory, Long>,
+    val templates: List<ExpenseTemplate> = emptyList()
 )
 
 data class GroupOverview(

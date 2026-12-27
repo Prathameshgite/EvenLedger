@@ -12,7 +12,9 @@ class AppContainer(application: Application) {
         application,
         EvenLedgerDatabase::class.java,
         "evenledger.db"
-    ).build()
+    )
+        .addMigrations(EvenLedgerDatabase.MIGRATION_1_2)
+        .build()
 
     val receiptImageStore = ReceiptImageStore(application)
     val preferencesRepository = UserPreferencesRepository(application)

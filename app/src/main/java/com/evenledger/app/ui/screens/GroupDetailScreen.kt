@@ -1,11 +1,13 @@
 package com.evenledger.app.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,20 +37,23 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -64,15 +68,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +91,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -99,9 +108,11 @@ import com.evenledger.app.domain.model.CurrencyCatalog
 import com.evenledger.app.domain.model.DebtTransfer
 import com.evenledger.app.domain.model.Expense
 import com.evenledger.app.domain.model.ExpenseCategory
+import com.evenledger.app.domain.model.ExpenseTemplate
 import com.evenledger.app.domain.model.GroupLedgerSummary
 import com.evenledger.app.domain.model.Member
 import com.evenledger.app.domain.model.Settlement
+import com.evenledger.app.ui.components.BudgetProgressBar
 import com.evenledger.app.ui.components.CategoryBreakdownChart
 import com.evenledger.app.ui.components.CurrencyPickerSheet
 import com.evenledger.app.ui.components.EmptyStateCard
@@ -113,6 +124,9 @@ import com.evenledger.app.ui.components.NetBalanceBadge
 import com.evenledger.app.ui.components.categoryIcon
 import com.evenledger.app.ui.theme.GlassCard
 import com.evenledger.app.ui.theme.GlassGradientButton
+import com.evenledger.app.ui.theme.GlassModalCard
+import com.evenledger.app.ui.theme.LiquidGlassSegmentedBar
+import com.evenledger.app.ui.theme.LiquidSegmentItem
 import com.evenledger.app.ui.theme.LocalGlassTokens
 import com.evenledger.app.ui.theme.LocalLedgerColors
 import com.evenledger.app.ui.theme.tabular
@@ -137,6 +151,15 @@ fun GroupDetailScreen(
     onOpenAddExpense: (Long) -> Unit,
     onOpenEditExpense: (groupId: Long, expenseId: Long) -> Unit,
     onDeleteExpense: (Long) -> Unit,
+    onUndoDeleteExpense: () -> Unit = {},
+    onFinalizePendingDelete: () -> Unit = {},
+    onDuplicateExpense: (Long) -> Unit = {},
+    onAddTemplate: (title: String, category: ExpenseCategory, amountMinor: Long, currencyCode: String, paidByMemberId: Long?) -> Unit = { _, _, _, _, _ -> },
+    onDeleteTemplate: (Long) -> Unit = {},
+    onApplyTemplate: (templateId: Long, title: String) -> Unit = { _, _ -> },
+    onUndoCreatedExpense: () -> Unit = {},
+    onClearUndoCreatedExpense: () -> Unit = {},
+    onTogglePinGroup: (Boolean) -> Unit = {},
     onRecordSettlement: (fromId: Long, toId: Long, amountBaseMinor: Long, dateEpochDay: Long, note: String) -> Unit,
     onDeleteSettlement: (Long) -> Unit,
     onSaveFxRate: (currencyCode: String, rawRate: String) -> Unit,
@@ -147,17 +170,32 @@ fun GroupDetailScreen(
     onExportPdf: (android.content.Context, android.net.Uri) -> Unit,
     onShareSummaryText: () -> String?,
     onClearStatusMessage: () -> Unit,
+    onModalVisibilityChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(uiState.statusMessage) {
-        val msg = uiState.statusMessage
-        if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
-            onClearStatusMessage()
+    LaunchedEffect(uiState.statusMessage, uiState.pendingUndoExpense, uiState.pendingUndoTemplateExpenseId) {
+        val msg = uiState.statusMessage ?: return@LaunchedEffect
+        val hasUndoDelete = uiState.pendingUndoExpense != null
+        val hasUndoCreated = uiState.pendingUndoTemplateExpenseId != null
+        val actionLabel = if (hasUndoDelete || hasUndoCreated) "Undo" else null
+        val result = snackbarHostState.showSnackbar(
+            message = msg,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            when {
+                hasUndoDelete -> onUndoDeleteExpense()
+                hasUndoCreated -> onUndoCreatedExpense()
+            }
+        } else {
+            if (hasUndoDelete) onFinalizePendingDelete()
+            if (hasUndoCreated) onClearUndoCreatedExpense()
         }
+        onClearStatusMessage()
     }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -167,6 +205,21 @@ fun GroupDetailScreen(
     var showDeleteGroupConfirm by remember { mutableStateOf(false) }
     var fxEditTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAddFxCurrencyPicker by remember { mutableStateOf(false) }
+    var showAddTemplateDialog by remember { mutableStateOf(false) }
+
+    val anyModalOpen = inspectedExpense != null ||
+        settlePrefill != null ||
+        showCustomSettleDialog ||
+        showDeleteGroupConfirm ||
+        fxEditTarget != null ||
+        showAddFxCurrencyPicker ||
+        showAddTemplateDialog
+    LaunchedEffect(anyModalOpen) {
+        onModalVisibilityChange(anyModalOpen)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onModalVisibilityChange(false) }
+    }
 
     val csvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -204,12 +257,26 @@ fun GroupDetailScreen(
                         ) {
                             GroupIconBadge(icon = summary.group.icon, size = 36.dp)
                             Column {
-                                Text(
-                                    text = summary.group.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = summary.group.name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (summary.group.isPinned) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PushPin,
+                                            contentDescription = "Pinned",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "${summary.members.count { !it.isArchived }} members • ${summary.group.baseCurrencyCode}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -268,6 +335,21 @@ fun GroupDetailScreen(
                                     }
                                 )
                                 HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (summary.group.isPinned) "Unpin Group" else "Pin Group to Top")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (summary.group.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onTogglePinGroup(!summary.group.isPinned)
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = {
                                         Text(if (summary.group.isArchived) "Unarchive Group" else "Archive Group")
@@ -359,62 +441,17 @@ fun GroupDetailScreen(
                 ) {
                     GroupSummaryBanner(summary = summary)
 
-                    val tokens = LocalGlassTokens.current
-                    Row(
+                    val tabItems = remember {
+                        GroupDetailTab.entries.map { LiquidSegmentItem(label = it.label) }
+                    }
+                    LiquidGlassSegmentedBar(
+                        items = tabItems,
+                        selectedIndex = uiState.selectedTab.ordinal,
+                        onSelect = { idx -> onSelectTab(GroupDetailTab.entries[idx]) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(tokens.secondaryChipFill)
-                            .border(1.dp, tokens.secondaryChipBorder, RoundedCornerShape(50))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        GroupDetailTab.entries.forEach { tab ->
-                            val selected = uiState.selectedTab == tab
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .then(
-                                        if (selected) Modifier
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        MaterialTheme.colorScheme.primaryContainer.copy(
-                                                            alpha = if (tokens.isDark) 0.85f else 0.94f
-                                                        ),
-                                                        MaterialTheme.colorScheme.primaryContainer.copy(
-                                                            alpha = if (tokens.isDark) 0.65f else 0.78f
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                                RoundedCornerShape(50)
-                                            )
-                                        else Modifier
-                                    )
-                                    .clickable { onSelectTab(tab) }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                    )
 
                     AnimatedContent(
                         targetState = uiState.selectedTab,
@@ -430,7 +467,12 @@ fun GroupDetailScreen(
                                 onSearchChange = onSearchChange,
                                 onCategoryFilterChange = onCategoryFilterChange,
                                 onAddExpense = { onOpenAddExpense(summary.group.id) },
-                                onClickExpense = { inspectedExpense = it }
+                                onClickExpense = { inspectedExpense = it },
+                                onDuplicateExpense = onDuplicateExpense,
+                                onDeleteExpense = onDeleteExpense,
+                                onApplyTemplate = onApplyTemplate,
+                                onDeleteTemplate = onDeleteTemplate,
+                                onOpenAddTemplate = { showAddTemplateDialog = true }
                             )
 
                             GroupDetailTab.BALANCES -> BalancesTabContent(
@@ -458,6 +500,11 @@ fun GroupDetailScreen(
             expense = inspectedExpense!!,
             summary = summary,
             onDismiss = { inspectedExpense = null },
+            onDuplicate = {
+                val expId = inspectedExpense!!.id
+                inspectedExpense = null
+                onDuplicateExpense(expId)
+            },
             onEdit = {
                 val expId = inspectedExpense!!.id
                 inspectedExpense = null
@@ -467,6 +514,17 @@ fun GroupDetailScreen(
                 val expId = inspectedExpense!!.id
                 inspectedExpense = null
                 onDeleteExpense(expId)
+            }
+        )
+    }
+
+    if (showAddTemplateDialog && summary != null) {
+        AddTemplateDialog(
+            summary = summary,
+            onDismiss = { showAddTemplateDialog = false },
+            onSave = { title, category, amountMinor, currencyCode, paidByMemberId ->
+                showAddTemplateDialog = false
+                onAddTemplate(title, category, amountMinor, currencyCode, paidByMemberId)
             }
         )
     }
@@ -515,63 +573,104 @@ fun GroupDetailScreen(
     }
 
     if (showDeleteGroupConfirm && summary != null) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showDeleteGroupConfirm = false },
-            title = { Text("Delete '${summary.group.name}'?") },
-            text = { Text("This permanently deletes all expenses, settlements, and attached receipt images in this group.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteGroupConfirm = false
-                        onDeleteGroup(summary.group.id)
-                    }
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            GlassModalCard(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteGroupConfirm = false }) {
-                    Text("Cancel")
+                    Text(
+                        text = "Delete '${summary.group.name}'?",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = "This permanently deletes all expenses, settlements, and attached receipt images in this group.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showDeleteGroupConfirm = false }) {
+                            Text("Cancel")
+                        }
+                        TextButton(
+                            onClick = {
+                                showDeleteGroupConfirm = false
+                                onDeleteGroup(summary.group.id)
+                            }
+                        ) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 
 @Composable
 private fun GroupSummaryBanner(summary: GroupLedgerSummary) {
-    Row(
+    val budget = summary.group.budgetBaseMinor
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        GlassCard(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(18.dp),
-            elevated = true
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "Total Group Spend",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = MoneyFormatter.formatMinor(
-                        summary.totalGroupSpendBaseMinor,
-                        summary.group.baseCurrencyCode
-                    ),
-                    style = MaterialTheme.typography.titleLarge.tabular(),
-                    fontWeight = FontWeight.Bold
+            GlassCard(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                elevated = true
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Total Group Spend",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = MoneyFormatter.formatMinor(
+                            summary.totalGroupSpendBaseMinor,
+                            summary.group.baseCurrencyCode
+                        ),
+                        style = MaterialTheme.typography.titleLarge.tabular(),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            NetBalanceBadge(
+                netMinor = summary.selfNetBalanceBaseMinor,
+                currencyCode = summary.group.baseCurrencyCode
+            )
+        }
+        if (budget != null && budget > 0L) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                BudgetProgressBar(
+                    spentMinor = summary.totalGroupSpendBaseMinor,
+                    budgetMinor = budget,
+                    currencyCode = summary.group.baseCurrencyCode,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }
-        NetBalanceBadge(
-            netMinor = summary.selfNetBalanceBaseMinor,
-            currencyCode = summary.group.baseCurrencyCode
-        )
     }
 }
 
@@ -584,15 +683,81 @@ private fun ExpensesTabContent(
     onSearchChange: (String) -> Unit,
     onCategoryFilterChange: (ExpenseCategory?) -> Unit,
     onAddExpense: () -> Unit,
-    onClickExpense: (Expense) -> Unit
+    onClickExpense: (Expense) -> Unit,
+    onDuplicateExpense: (Long) -> Unit,
+    onDeleteExpense: (Long) -> Unit,
+    onApplyTemplate: (templateId: Long, title: String) -> Unit,
+    onDeleteTemplate: (Long) -> Unit,
+    onOpenAddTemplate: () -> Unit
 ) {
     val memberById = remember(summary.members) { summary.members.associateBy { it.id } }
+    val tokens = LocalGlassTokens.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "quick_templates") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FlashOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Quick Bills",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    summary.templates.forEach { template ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(tokens.secondaryChipFill)
+                                .border(1.dp, tokens.secondaryChipBorder, RoundedCornerShape(50))
+                                .clickable { onApplyTemplate(template.id, template.title) }
+                                .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "${template.title} • ${MoneyFormatter.formatMinor(template.amountMinor, template.currencyCode)}",
+                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Remove ${template.title}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onDeleteTemplate(template.id) }
+                            )
+                        }
+                    }
+                    GlassFilterPill(
+                        text = "Template",
+                        selected = false,
+                        leadingIcon = Icons.Outlined.Add,
+                        onClick = onOpenAddTemplate
+                    )
+                }
+            }
+        }
+
         if (summary.expenses.isNotEmpty()) {
             item(key = "expense_search") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -657,14 +822,100 @@ private fun ExpensesTabContent(
             }
         } else {
             items(filteredExpenses, key = { it.id }) { expense ->
-                ExpenseCard(
+                SwipeableExpenseRow(
                     expense = expense,
                     baseCurrencyCode = summary.group.baseCurrencyCode,
                     memberById = memberById,
-                    onClick = { onClickExpense(expense) }
+                    onClick = { onClickExpense(expense) },
+                    onDuplicate = { onDuplicateExpense(expense.id) },
+                    onDelete = { onDeleteExpense(expense.id) }
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableExpenseRow(
+    expense: Expense,
+    baseCurrencyCode: String,
+    memberById: Map<Long, Member>,
+    onClick: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val ledgerColors = LocalLedgerColors.current
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onDuplicate()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val bgColor = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> ledgerColors.owedToYouContainer
+                SwipeToDismissBoxValue.EndToStart -> ledgerColors.youOweContainer
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val fgColor = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> ledgerColors.owedToYou
+                SwipeToDismissBoxValue.EndToStart -> ledgerColors.youOwe
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                    Alignment.CenterStart
+                } else {
+                    Alignment.CenterEnd
+                }
+            ) {
+                if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = fgColor)
+                        Text("Duplicate", style = MaterialTheme.typography.labelLarge, color = fgColor, fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (direction == SwipeToDismissBoxValue.EndToStart) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Delete", style = MaterialTheme.typography.labelLarge, color = fgColor, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = fgColor)
+                    }
+                }
+            }
+        }
+    ) {
+        ExpenseCard(
+            expense = expense,
+            baseCurrencyCode = baseCurrencyCode,
+            memberById = memberById,
+            onClick = onClick
+        )
     }
 }
 
@@ -1208,6 +1459,7 @@ private fun ExpenseDetailDialog(
     expense: Expense,
     summary: GroupLedgerSummary,
     onDismiss: () -> Unit,
+    onDuplicate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1219,13 +1471,12 @@ private fun ExpenseDetailDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        GlassModalCard(
             modifier = Modifier
                 .padding(16.dp)
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest
+            shape = RoundedCornerShape(26.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -1360,12 +1611,24 @@ private fun ExpenseDetailDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Delete expense",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        IconButton(onClick = onDuplicate) {
+                            Icon(
+                                Icons.Outlined.ContentCopy,
+                                contentDescription = "Duplicate expense",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onDismiss) {
@@ -1383,22 +1646,41 @@ private fun ExpenseDetailDialog(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete expense?") },
-            text = { Text("Remove '${expense.title}' from this group's ledger?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            GlassModalCard(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("Delete expense?", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Remove '${expense.title}' from this group's ledger? You can undo right after.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            onDelete()
+                        }) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
             }
-        )
+        }
     }
 }
 
@@ -1409,6 +1691,8 @@ private fun SettleUpDialog(
     onDismiss: () -> Unit,
     onConfirm: (fromId: Long, toId: Long, amountBaseMinor: Long, note: String) -> Unit
 ) {
+    val context = LocalContext.current
+    val tokens = LocalGlassTokens.current
     val activeMembers = remember(summary.members) { summary.members.filter { !it.isArchived } }
     val baseSpec = remember(summary.group.baseCurrencyCode) { CurrencyCatalog.of(summary.group.baseCurrencyCode) }
 
@@ -1426,16 +1710,33 @@ private fun SettleUpDialog(
         )
     }
     var note by remember { mutableStateOf("") }
+    var copiedLabel by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    fun copyToClipboard(label: String, value: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, value))
+        copiedLabel = label
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Record Settlement") },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        GlassModalCard(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+        ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text("Record Settlement", style = MaterialTheme.typography.headlineSmall)
+
                 Text("Paid by", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1463,10 +1764,54 @@ private fun SettleUpDialog(
                             selected = toMember?.id == m.id,
                             onClick = {
                                 toMember = m
+                                copiedLabel = null
                                 error = null
                             },
                             label = { Text(m.name) }
                         )
+                    }
+                }
+
+                // 1-tap UPI Copy Helper (safe offline clipboard helper, no raw upi:// intent)
+                val receiverUpi = toMember?.upiId?.takeIf { it.isNotBlank() }
+                if (receiverUpi != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${toMember?.name}'s UPI: $receiverUpi",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { copyToClipboard("UPI ID", receiverUpi) },
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(if (copiedLabel == "UPI ID") "Copied!" else "Copy UPI")
+                            }
+                            if (amountInput.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { copyToClipboard("Amount", amountInput.trim()) },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text(if (copiedLabel == "Amount") "Copied!" else "Copy Amt")
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1495,34 +1840,161 @@ private fun SettleUpDialog(
                 if (error != null) {
                     Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val from = fromMember
-                    val to = toMember
-                    if (from == null || to == null || from.id == to.id) {
-                        error = "Choose two different members."
-                        return@Button
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
                     }
-                    val parsed = MoneyFormatter.parseDecimalToMinor(amountInput, baseSpec.minorDigits)
-                    if (parsed == null || parsed <= 0L) {
-                        error = "Enter a valid positive settlement amount."
-                        return@Button
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Button(
+                        onClick = {
+                            val from = fromMember
+                            val to = toMember
+                            if (from == null || to == null || from.id == to.id) {
+                                error = "Choose two different members."
+                                return@Button
+                            }
+                            val parsed = MoneyFormatter.parseDecimalToMinor(amountInput, baseSpec.minorDigits)
+                            if (parsed == null || parsed <= 0L) {
+                                error = "Enter a valid positive settlement amount."
+                                return@Button
+                            }
+                            onConfirm(from.id, to.id, parsed, note)
+                        }
+                    ) {
+                        Text("Save Payment")
                     }
-                    onConfirm(from.id, to.id, parsed, note)
                 }
-            ) {
-                Text("Save Payment")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun AddTemplateDialog(
+    summary: GroupLedgerSummary,
+    onDismiss: () -> Unit,
+    onSave: (title: String, category: ExpenseCategory, amountMinor: Long, currencyCode: String, paidByMemberId: Long?) -> Unit
+) {
+    val activeMembers = remember(summary.members) { summary.members.filter { !it.isArchived } }
+    val baseSpec = remember(summary.group.baseCurrencyCode) { CurrencyCatalog.of(summary.group.baseCurrencyCode) }
+
+    var title by remember { mutableStateOf("") }
+    var amountInput by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(ExpenseCategory.UTILITIES) }
+    var paidBy by remember { mutableStateOf(activeMembers.firstOrNull { it.isSelf } ?: activeMembers.firstOrNull()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        GlassModalCard(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("New Quick Bill Template", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Save recurring bills like Rent, WiFi, or Cook. Tap the chip anytime to split it equally for today.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        error = null
+                    },
+                    label = { Text("Bill title") },
+                    placeholder = { Text("e.g., Monthly Rent, WiFi") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = {
+                        amountInput = it
+                        error = null
+                    },
+                    label = { Text("Amount (${baseSpec.code})") },
+                    prefix = { Text(baseSpec.symbol) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("Category", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExpenseCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.label) }
+                        )
+                    }
+                }
+
+                Text("Default payer", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    activeMembers.forEach { m ->
+                        FilterChip(
+                            selected = paidBy?.id == m.id,
+                            onClick = { paidBy = m },
+                            label = { Text(m.name) }
+                        )
+                    }
+                }
+
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Button(
+                        onClick = {
+                            val trimmed = title.trim()
+                            if (trimmed.isEmpty()) {
+                                error = "Enter a Quick Bill title."
+                                return@Button
+                            }
+                            val parsed = MoneyFormatter.parseDecimalToMinor(amountInput, baseSpec.minorDigits)
+                            if (parsed == null || parsed <= 0L) {
+                                error = "Enter a valid positive amount."
+                                return@Button
+                            }
+                            onSave(trimmed, category, parsed, baseSpec.code, paidBy?.id)
+                        }
+                    ) {
+                        Text("Save Template")
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1536,11 +2008,21 @@ private fun EditFxRateDialog(
     var rateText by remember(foreignCurrencyCode) { mutableStateOf(initialRate) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Exchange Rate: $foreignCurrencyCode") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        GlassModalCard(
+            modifier = Modifier
+                .padding(20.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Exchange Rate: $foreignCurrencyCode", style = MaterialTheme.typography.headlineSmall)
                 Text(
                     text = "Set how many $baseCurrencyCode equal 1 $foreignCurrencyCode:",
                     style = MaterialTheme.typography.bodyMedium
@@ -1559,23 +2041,25 @@ private fun EditFxRateDialog(
                 if (error != null) {
                     Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (MoneyFormatter.parseFxRateScaled(rateText) == null) {
-                        error = "Enter a positive rate."
-                    } else {
-                        onSave(foreignCurrencyCode, rateText)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Button(
+                        onClick = {
+                            if (MoneyFormatter.parseFxRateScaled(rateText) == null) {
+                                error = "Enter a positive rate."
+                            } else {
+                                onSave(foreignCurrencyCode, rateText)
+                            }
+                        }
+                    ) {
+                        Text("Save Rate")
                     }
                 }
-            ) {
-                Text("Save Rate")
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }

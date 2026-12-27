@@ -102,11 +102,13 @@ class HomeViewModel(
         icon: GroupIcon,
         baseCurrencyCode: String,
         members: List<MemberDraft>,
+        budgetBaseMinor: Long? = null,
+        isPinned: Boolean = false,
         onCreated: (Long) -> Unit = {}
     ) {
         viewModelScope.launch {
             runCatching {
-                ledgerRepository.createGroup(name, icon, baseCurrencyCode, members)
+                ledgerRepository.createGroup(name, icon, baseCurrencyCode, members, budgetBaseMinor, isPinned)
             }.onSuccess { id ->
                 selectedGroupId.value = id
                 onCreated(id)
@@ -121,13 +123,25 @@ class HomeViewModel(
         name: String,
         icon: GroupIcon,
         baseCurrencyCode: String,
-        members: List<MemberDraft>
+        members: List<MemberDraft>,
+        budgetBaseMinor: Long? = null,
+        isPinned: Boolean? = null
     ) {
         viewModelScope.launch {
             runCatching {
-                ledgerRepository.updateGroup(groupId, name, icon, baseCurrencyCode, members)
+                ledgerRepository.updateGroup(groupId, name, icon, baseCurrencyCode, members, budgetBaseMinor, isPinned)
             }.onFailure { err ->
                 errorMessage.value = err.message ?: "Unable to update group."
+            }
+        }
+    }
+
+    fun setGroupPinned(groupId: Long, pinned: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                ledgerRepository.setGroupPinned(groupId, pinned)
+            }.onFailure { err ->
+                errorMessage.value = err.message ?: "Unable to update pin status."
             }
         }
     }

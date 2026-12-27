@@ -1,7 +1,16 @@
 package com.evenledger.app.ui.components
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,12 +228,21 @@ fun NetBalanceBadge(
                 style = MaterialTheme.typography.labelSmall,
                 color = fg
             )
-            Text(
-                text = amountText,
-                style = MaterialTheme.typography.titleSmall.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = fg
-            )
+            AnimatedContent(
+                targetState = amountText,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically { it / 3 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically { -it / 3 })
+                },
+                label = "netBalanceAmount"
+            ) { value ->
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = fg
+                )
+            }
         }
     }
 }
@@ -577,7 +595,12 @@ fun CurrencyPickerSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val tokens = LocalGlassTokens.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = tokens.modalSurfaceColor,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -628,6 +651,79 @@ fun CurrencyPickerSheet(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun BudgetProgressBar(
+    spentMinor: Long,
+    budgetMinor: Long,
+    currencyCode: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    if (budgetMinor <= 0L) return
+    val tokens = LocalGlassTokens.current
+    val ledgerColors = LocalLedgerColors.current
+    val ratio = (spentMinor.toFloat() / budgetMinor.toFloat()).coerceAtLeast(0f)
+    val animatedFill by animateFloatAsState(
+        targetValue = ratio.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "budgetBarFill"
+    )
+    val pct = (ratio * 100f).toInt()
+    val barColor = when {
+        ratio >= 1f -> ledgerColors.youOwe
+        ratio >= 0.85f -> if (tokens.isDark) Color(0xFFF2B866) else Color(0xFFD98B1E)
+        else -> ledgerColors.owedToYou
+    }
+    val statusText = if (spentMinor > budgetMinor) {
+        "${MoneyFormatter.formatMinor(spentMinor - budgetMinor, currencyCode)} over budget"
+    } else {
+        "$pct% of ${MoneyFormatter.formatMinor(budgetMinor, currencyCode)}"
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (compact) "Budget" else "Group Budget",
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = statusText,
+                style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = if (ratio >= 0.85f) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 6.dp else 8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (tokens.isDark) Color.White.copy(alpha = 0.12f)
+                    else Color.Black.copy(alpha = 0.08f)
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedFill)
+                    .height(if (compact) 6.dp else 8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(barColor)
+            )
         }
     }
 }

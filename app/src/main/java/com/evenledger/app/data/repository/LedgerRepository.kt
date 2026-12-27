@@ -9,6 +9,7 @@ import com.evenledger.app.data.export.BackupMember
 import com.evenledger.app.data.export.BackupPayer
 import com.evenledger.app.data.export.BackupSettlement
 import com.evenledger.app.data.export.BackupSplit
+import com.evenledger.app.data.export.BackupTemplate
 import com.evenledger.app.data.export.EvenLedgerBackupPayload
 import com.evenledger.app.data.export.JsonBackupSerializer
 import com.evenledger.app.data.export.ReceiptImageStore
@@ -17,16 +18,22 @@ import com.evenledger.app.data.local.dao.ExpenseWithRelations
 import com.evenledger.app.data.local.entity.ExpenseEntity
 import com.evenledger.app.data.local.entity.ExpensePayerEntity
 import com.evenledger.app.data.local.entity.ExpenseSplitEntity
+import com.evenledger.app.data.local.entity.ExpenseTemplateEntity
 import com.evenledger.app.data.local.entity.FxRateEntity
 import com.evenledger.app.data.local.entity.GroupEntity
 import com.evenledger.app.data.local.entity.ItemizedRowEntity
 import com.evenledger.app.data.local.entity.MemberEntity
 import com.evenledger.app.data.local.entity.SettlementEntity
+import com.evenledger.app.domain.format.MoneyFormatter
 import com.evenledger.app.domain.math.DebtSimplifier
+import com.evenledger.app.domain.math.SplitCalculator
+import com.evenledger.app.domain.math.SplitResult
+import com.evenledger.app.domain.model.CurrencyCatalog
 import com.evenledger.app.domain.model.Expense
 import com.evenledger.app.domain.model.ExpenseCategory
 import com.evenledger.app.domain.model.ExpensePayer
 import com.evenledger.app.domain.model.ExpenseSplit
+import com.evenledger.app.domain.model.ExpenseTemplate
 import com.evenledger.app.domain.model.FxRate
 import com.evenledger.app.domain.model.Group
 import com.evenledger.app.domain.model.GroupIcon
@@ -47,7 +54,8 @@ data class MemberDraft(
     val id: Long? = null,
     val name: String,
     val colorIndex: Int,
-    val isSelf: Boolean
+    val isSelf: Boolean,
+    val upiId: String = ""
 )
 
 data class ExpenseWriteRequest(
@@ -79,6 +87,7 @@ class LedgerRepository(
     private val fxRateDao = db.fxRateDao()
     private val expenseDao = db.expenseDao()
     private val settlementDao = db.settlementDao()
+    private val templateDao = db.expenseTemplateDao()
 
     fun observeGroupOverviews(): Flow<List<GroupOverview>> {
         return combine(
@@ -118,7 +127,7 @@ class LedgerRepository(
     }
 
     fun observeGroupSummary(groupId: Long): Flow<GroupLedgerSummary?> {
-        return combine(
+        val coreFlow = combine(
             groupDao.observeGroup(groupId),
             memberDao.observeMembersForGroup(groupId),
             expenseDao.observeExpensesForGroup(groupId),
@@ -153,6 +162,9 @@ class LedgerRepository(
                 selfNetBalanceBaseMinor = selfBalance,
                 categorySpendBaseMinor = categoryTotals
             )
+        }
+        return combine(coreFlow, templateDao.observeTemplatesForGroup(groupId)) { summary, templateEntities ->
+            summary?.copy(templates = templateEntities.map { it.toDomain() })
         }.flowOn(Dispatchers.Default)
     }
 
@@ -168,7 +180,9 @@ class LedgerRepository(
         name: String,
         icon: GroupIcon,
         baseCurrencyCode: String,
-        members: List<MemberDraft>
+        members: List<MemberDraft>,
+        budgetBaseMinor: Long? = null,
+        isPinned: Boolean = false
     ): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         db.withTransaction {
@@ -180,7 +194,9 @@ class LedgerRepository(
                     isArchived = false,
                     simplifyDebts = true,
                     createdAtEpochMs = now,
-                    updatedAtEpochMs = now
+                    updatedAtEpochMs = now,
+                    budgetBaseMinor = budgetBaseMinor?.takeIf { it > 0L },
+                    isPinned = isPinned
                 )
             )
             val memberEntities = members.mapIndexed { index, draft ->
@@ -190,7 +206,8 @@ class LedgerRepository(
                     colorIndex = draft.colorIndex,
                     isSelf = draft.isSelf,
                     isArchived = false,
-                    sortOrder = index
+                    sortOrder = index,
+                    upiId = draft.upiId.trim().ifEmpty { null }
                 )
             }
             memberDao.insertMembers(memberEntities)
@@ -203,7 +220,9 @@ class LedgerRepository(
         name: String,
         icon: GroupIcon,
         baseCurrencyCode: String,
-        members: List<MemberDraft>
+        members: List<MemberDraft>,
+        budgetBaseMinor: Long? = null,
+        isPinned: Boolean? = null
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         db.withTransaction {
@@ -213,13 +232,16 @@ class LedgerRepository(
                     name = name.trim(),
                     iconName = icon.name,
                     baseCurrencyCode = baseCurrencyCode.uppercase(),
-                    updatedAtEpochMs = now
+                    updatedAtEpochMs = now,
+                    budgetBaseMinor = budgetBaseMinor?.takeIf { it > 0L },
+                    isPinned = isPinned ?: existing.isPinned
                 )
             )
             val existingMembers = memberDao.getMembersForGroupOnce(groupId).associateBy { it.id }
             val keptIds = mutableSetOf<Long>()
             members.forEachIndexed { index, draft ->
                 val existingId = draft.id
+                val normalizedUpi = draft.upiId.trim().ifEmpty { null }
                 if (existingId != null && existingMembers.containsKey(existingId)) {
                     keptIds.add(existingId)
                     memberDao.updateMember(
@@ -228,7 +250,8 @@ class LedgerRepository(
                             colorIndex = draft.colorIndex,
                             isSelf = draft.isSelf,
                             isArchived = false,
-                            sortOrder = index
+                            sortOrder = index,
+                            upiId = normalizedUpi
                         )
                     )
                 } else {
@@ -239,7 +262,8 @@ class LedgerRepository(
                             colorIndex = draft.colorIndex,
                             isSelf = draft.isSelf,
                             isArchived = false,
-                            sortOrder = index
+                            sortOrder = index,
+                            upiId = normalizedUpi
                         )
                     )
                     keptIds.add(insertedId)
@@ -258,6 +282,10 @@ class LedgerRepository(
 
     suspend fun setGroupArchived(groupId: Long, archived: Boolean) = withContext(Dispatchers.IO) {
         groupDao.updateArchived(groupId, archived, System.currentTimeMillis())
+    }
+
+    suspend fun setGroupPinned(groupId: Long, pinned: Boolean) = withContext(Dispatchers.IO) {
+        groupDao.updatePinned(groupId, pinned, System.currentTimeMillis())
     }
 
     suspend fun deleteGroup(groupId: Long) = withContext(Dispatchers.IO) {
@@ -378,13 +406,197 @@ class LedgerRepository(
         savedId
     }
 
-    suspend fun deleteExpense(expenseId: Long) = withContext(Dispatchers.IO) {
-        val existing = expenseDao.getExpenseWithRelations(expenseId) ?: return@withContext
-        db.withTransaction {
-            expenseDao.deleteExpense(expenseId)
-            groupDao.touchGroup(existing.expense.groupId, System.currentTimeMillis())
+    suspend fun deleteExpense(expenseId: Long, pruneReceiptFile: Boolean = true): Expense? =
+        withContext(Dispatchers.IO) {
+            val existing = expenseDao.getExpenseWithRelations(expenseId) ?: return@withContext null
+            val snapshot = existing.toDomain()
+            db.withTransaction {
+                expenseDao.deleteExpense(expenseId)
+                groupDao.touchGroup(existing.expense.groupId, System.currentTimeMillis())
+            }
+            if (pruneReceiptFile) {
+                receiptImageStore.deleteReceiptFile(existing.expense.receiptPath)
+            }
+            snapshot
         }
-        receiptImageStore.deleteReceiptFile(existing.expense.receiptPath)
+
+    suspend fun pruneOrphanReceipts() = withContext(Dispatchers.IO) {
+        val activeReceipts = expenseDao.getAllReceiptPaths().toSet()
+        receiptImageStore.pruneOrphans(activeReceipts)
+    }
+
+    suspend fun reinsertExpense(expense: Expense): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val newId = expenseDao.insertExpense(
+                ExpenseEntity(
+                    id = expense.id,
+                    groupId = expense.groupId,
+                    title = expense.title,
+                    categoryName = expense.category.name,
+                    originalAmountMinor = expense.originalAmountMinor,
+                    currencyCode = expense.currencyCode,
+                    fxRateToBaseScaled = expense.fxRateToBaseScaled,
+                    baseAmountMinor = expense.baseAmountMinor,
+                    splitModeName = expense.splitMode.name,
+                    taxMinor = expense.taxMinor,
+                    tipMinor = expense.tipMinor,
+                    expenseDateEpochDay = expense.expenseDateEpochDay,
+                    notes = expense.notes,
+                    receiptPath = expense.receiptPath,
+                    createdAtEpochMs = expense.createdAtEpochMs,
+                    updatedAtEpochMs = now
+                )
+            )
+            expenseDao.insertPayers(
+                expense.payers.map {
+                    ExpensePayerEntity(newId, it.memberId, it.paidOriginalMinor, it.paidBaseMinor)
+                }
+            )
+            expenseDao.insertSplits(
+                expense.splits.map {
+                    ExpenseSplitEntity(newId, it.memberId, it.inputValueScaled, it.owedBaseMinor)
+                }
+            )
+            if (expense.itemizedRows.isNotEmpty()) {
+                expenseDao.insertItemizedRows(
+                    expense.itemizedRows.mapIndexed { idx, row ->
+                        ItemizedRowEntity(
+                            expenseId = newId,
+                            label = row.label,
+                            amountMinor = row.amountMinor,
+                            participantMemberIdsCsv = row.participantMemberIds.joinToString(","),
+                            sortOrder = idx
+                        )
+                    }
+                )
+            }
+            groupDao.touchGroup(expense.groupId, now)
+            newId
+        }
+    }
+
+    suspend fun duplicateExpense(expenseId: Long): Long? = withContext(Dispatchers.IO) {
+        val source = expenseDao.getExpenseWithRelations(expenseId)?.toDomain() ?: return@withContext null
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now().toEpochDay()
+        val copyTitle = if (source.title.endsWith("(Copy)")) source.title else "${source.title} (Copy)".take(80)
+        saveExpense(
+            ExpenseWriteRequest(
+                expenseId = null,
+                groupId = source.groupId,
+                title = copyTitle,
+                category = source.category,
+                originalAmountMinor = source.originalAmountMinor,
+                currencyCode = source.currencyCode,
+                fxRateToBaseScaled = source.fxRateToBaseScaled,
+                baseAmountMinor = source.baseAmountMinor,
+                splitMode = source.splitMode,
+                taxMinor = source.taxMinor,
+                tipMinor = source.tipMinor,
+                expenseDateEpochDay = today,
+                notes = source.notes,
+                receiptPath = null,
+                payers = source.payers,
+                splits = source.splits,
+                itemizedRows = source.itemizedRows.map { it.copy(id = 0) }
+            )
+        ).also {
+            db.withTransaction {
+                groupDao.touchGroup(source.groupId, now)
+            }
+        }
+    }
+
+    suspend fun addExpenseTemplate(
+        groupId: Long,
+        title: String,
+        category: ExpenseCategory,
+        amountMinor: Long,
+        currencyCode: String,
+        paidByMemberId: Long?
+    ): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val id = templateDao.insertTemplate(
+                ExpenseTemplateEntity(
+                    groupId = groupId,
+                    title = title.trim(),
+                    categoryName = category.name,
+                    amountMinor = amountMinor,
+                    currencyCode = currencyCode.uppercase(),
+                    paidByMemberId = paidByMemberId,
+                    createdAtEpochMs = now
+                )
+            )
+            groupDao.touchGroup(groupId, now)
+            id
+        }
+    }
+
+    suspend fun deleteExpenseTemplate(templateId: Long, groupId: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            templateDao.deleteTemplate(templateId)
+            groupDao.touchGroup(groupId, System.currentTimeMillis())
+        }
+    }
+
+    suspend fun applyTemplate(templateId: Long): Long? = withContext(Dispatchers.IO) {
+        val template = templateDao.getTemplateOnce(templateId) ?: return@withContext null
+        val group = groupDao.getGroupOnce(template.groupId) ?: return@withContext null
+        val activeMembers = memberDao.getMembersForGroupOnce(template.groupId).filter { !it.isArchived }
+        if (activeMembers.isEmpty() || template.amountMinor <= 0L) return@withContext null
+
+        val payerId = template.paidByMemberId
+            ?.takeIf { id -> activeMembers.any { it.id == id } }
+            ?: activeMembers.firstOrNull { it.isSelf }?.id
+            ?: activeMembers.first().id
+
+        val sameCurrency = template.currencyCode.equals(group.baseCurrencyCode, ignoreCase = true)
+        val fxRateScaled = if (sameCurrency) {
+            MoneyFormatter.FX_SCALE
+        } else {
+            fxRateDao.getAllFxRatesOnce()
+                .firstOrNull {
+                    it.groupId == group.id && it.currencyCode.equals(template.currencyCode, ignoreCase = true)
+                }?.rateToBaseScaled ?: MoneyFormatter.FX_SCALE
+        }
+        val origDigits = CurrencyCatalog.of(template.currencyCode).minorDigits
+        val baseDigits = CurrencyCatalog.of(group.baseCurrencyCode).minorDigits
+        val baseAmountMinor = if (sameCurrency) {
+            template.amountMinor
+        } else {
+            MoneyFormatter.convertToBaseMinor(template.amountMinor, origDigits, baseDigits, fxRateScaled)
+        }
+
+        val equalResult = SplitCalculator.calculateEqual(baseAmountMinor, activeMembers.map { it.id })
+        val shares = (equalResult as? SplitResult.Valid)?.sharesMinor ?: return@withContext null
+        val category = runCatching { ExpenseCategory.valueOf(template.categoryName) }
+            .getOrDefault(ExpenseCategory.OTHER)
+
+        saveExpense(
+            ExpenseWriteRequest(
+                expenseId = null,
+                groupId = group.id,
+                title = template.title,
+                category = category,
+                originalAmountMinor = template.amountMinor,
+                currencyCode = template.currencyCode,
+                fxRateToBaseScaled = fxRateScaled,
+                baseAmountMinor = baseAmountMinor,
+                splitMode = SplitMode.EQUAL,
+                taxMinor = 0L,
+                tipMinor = 0L,
+                expenseDateEpochDay = LocalDate.now().toEpochDay(),
+                notes = "Logged from Quick Bill",
+                receiptPath = null,
+                payers = listOf(ExpensePayer(payerId, template.amountMinor, baseAmountMinor)),
+                splits = shares.entries.map { (memberId, shareMinor) ->
+                    ExpenseSplit(memberId, 1L, shareMinor)
+                },
+                itemizedRows = emptyList()
+            )
+        )
     }
 
     suspend fun addSettlement(
@@ -430,6 +642,7 @@ class LedgerRepository(
         val fxByGroup = fxRateDao.getAllFxRatesOnce().groupBy { it.groupId }
         val expensesByGroup = expenseDao.getAllExpensesWithRelationsOnce().groupBy { it.expense.groupId }
         val settlementsByGroup = settlementDao.getAllSettlementsOnce().groupBy { it.groupId }
+        val templatesByGroup = templateDao.getAllTemplatesOnce().groupBy { it.groupId }
 
         val backupGroups = groups.map { g ->
             BackupGroup(
@@ -440,6 +653,8 @@ class LedgerRepository(
                 simplifyDebts = g.simplifyDebts,
                 createdAtEpochMs = g.createdAtEpochMs,
                 updatedAtEpochMs = g.updatedAtEpochMs,
+                budgetBaseMinor = g.budgetBaseMinor,
+                isPinned = g.isPinned,
                 members = membersByGroup[g.id].orEmpty().map { m ->
                     BackupMember(
                         localId = m.id,
@@ -447,7 +662,8 @@ class LedgerRepository(
                         colorIndex = m.colorIndex,
                         isSelf = m.isSelf,
                         isArchived = m.isArchived,
-                        sortOrder = m.sortOrder
+                        sortOrder = m.sortOrder,
+                        upiId = m.upiId
                     )
                 },
                 fxRates = fxByGroup[g.id].orEmpty().map { fx ->
@@ -502,13 +718,23 @@ class LedgerRepository(
                         note = s.note,
                         createdAtEpochMs = s.createdAtEpochMs
                     )
+                },
+                templates = templatesByGroup[g.id].orEmpty().map { t ->
+                    BackupTemplate(
+                        title = t.title,
+                        categoryName = t.categoryName,
+                        amountMinor = t.amountMinor,
+                        currencyCode = t.currencyCode,
+                        paidByMemberLocalId = t.paidByMemberId,
+                        createdAtEpochMs = t.createdAtEpochMs
+                    )
                 }
             )
         }
 
         JsonBackupSerializer.encode(
             EvenLedgerBackupPayload(
-                schemaVersion = 1,
+                schemaVersion = 2,
                 exportedAtEpochMs = System.currentTimeMillis(),
                 groups = backupGroups
             )
@@ -529,7 +755,9 @@ class LedgerRepository(
                             isArchived = bg.isArchived,
                             simplifyDebts = bg.simplifyDebts,
                             createdAtEpochMs = bg.createdAtEpochMs,
-                            updatedAtEpochMs = bg.updatedAtEpochMs
+                            updatedAtEpochMs = bg.updatedAtEpochMs,
+                            budgetBaseMinor = bg.budgetBaseMinor,
+                            isPinned = bg.isPinned
                         )
                     )
                     val memberIdMap = mutableMapOf<Long, Long>()
@@ -541,7 +769,8 @@ class LedgerRepository(
                                 colorIndex = bm.colorIndex,
                                 isSelf = bm.isSelf,
                                 isArchived = bm.isArchived,
-                                sortOrder = bm.sortOrder
+                                sortOrder = bm.sortOrder,
+                                upiId = bm.upiId
                             )
                         )
                         memberIdMap[bm.localId] = newMemberId
@@ -617,6 +846,19 @@ class LedgerRepository(
                             )
                         )
                     }
+                    bg.templates.forEach { bt ->
+                        templateDao.insertTemplate(
+                            ExpenseTemplateEntity(
+                                groupId = newGroupId,
+                                title = bt.title,
+                                categoryName = bt.categoryName,
+                                amountMinor = bt.amountMinor,
+                                currencyCode = bt.currencyCode,
+                                paidByMemberId = bt.paidByMemberLocalId?.let { memberIdMap[it] },
+                                createdAtEpochMs = bt.createdAtEpochMs
+                            )
+                        )
+                    }
                 }
             }
             receiptImageStore.pruneOrphans(emptySet())
@@ -636,15 +878,17 @@ class LedgerRepository(
                     isArchived = false,
                     simplifyDebts = true,
                     createdAtEpochMs = now,
-                    updatedAtEpochMs = now
+                    updatedAtEpochMs = now,
+                    budgetBaseMinor = 3_000_000L, // ₹30,000.00 trip budget
+                    isPinned = true
                 )
             )
             val mIds = memberDao.insertMembers(
                 listOf(
                     MemberEntity(groupId = tripId, name = "You", colorIndex = 0, isSelf = true, isArchived = false, sortOrder = 0),
-                    MemberEntity(groupId = tripId, name = "Aarav", colorIndex = 1, isSelf = false, isArchived = false, sortOrder = 1),
-                    MemberEntity(groupId = tripId, name = "Diya", colorIndex = 2, isSelf = false, isArchived = false, sortOrder = 2),
-                    MemberEntity(groupId = tripId, name = "Kabir", colorIndex = 3, isSelf = false, isArchived = false, sortOrder = 3)
+                    MemberEntity(groupId = tripId, name = "Aarav", colorIndex = 1, isSelf = false, isArchived = false, sortOrder = 1, upiId = "aarav@upi"),
+                    MemberEntity(groupId = tripId, name = "Diya", colorIndex = 2, isSelf = false, isArchived = false, sortOrder = 2, upiId = "diya@upi"),
+                    MemberEntity(groupId = tripId, name = "Kabir", colorIndex = 3, isSelf = false, isArchived = false, sortOrder = 3, upiId = "kabir@upi")
                 )
             )
             val (you, _, diya, kabir) = mIds
@@ -732,7 +976,40 @@ class LedgerRepository(
             val homeMembers = memberDao.insertMembers(
                 listOf(
                     MemberEntity(groupId = homeId, name = "You", colorIndex = 0, isSelf = true, isArchived = false, sortOrder = 0),
-                    MemberEntity(groupId = homeId, name = "Priya", colorIndex = 4, isSelf = false, isArchived = false, sortOrder = 1)
+                    MemberEntity(groupId = homeId, name = "Priya", colorIndex = 4, isSelf = false, isArchived = false, sortOrder = 1, upiId = "priya@upi")
+                )
+            )
+            templateDao.insertTemplate(
+                ExpenseTemplateEntity(
+                    groupId = tripId,
+                    title = "Beach Shack Dinner",
+                    categoryName = ExpenseCategory.FOOD.name,
+                    amountMinor = 240_000L, // ₹2,400.00
+                    currencyCode = "INR",
+                    paidByMemberId = mIds[0],
+                    createdAtEpochMs = now - 80_000L
+                )
+            )
+            templateDao.insertTemplate(
+                ExpenseTemplateEntity(
+                    groupId = homeId,
+                    title = "Monthly Flat Rent",
+                    categoryName = ExpenseCategory.UTILITIES.name,
+                    amountMinor = 1_800_000L, // ₹18,000.00
+                    currencyCode = "INR",
+                    paidByMemberId = homeMembers[0],
+                    createdAtEpochMs = now - 60_000L
+                )
+            )
+            templateDao.insertTemplate(
+                ExpenseTemplateEntity(
+                    groupId = homeId,
+                    title = "Fiber WiFi & BESCOM",
+                    categoryName = ExpenseCategory.UTILITIES.name,
+                    amountMinor = 248_000L, // ₹2,480.00
+                    currencyCode = "INR",
+                    paidByMemberId = homeMembers[1],
+                    createdAtEpochMs = now - 55_000L
                 )
             )
             val eHome = expenseDao.insertExpense(
@@ -774,7 +1051,9 @@ class LedgerRepository(
         isArchived = isArchived,
         simplifyDebts = simplifyDebts,
         createdAtEpochMs = createdAtEpochMs,
-        updatedAtEpochMs = updatedAtEpochMs
+        updatedAtEpochMs = updatedAtEpochMs,
+        budgetBaseMinor = budgetBaseMinor,
+        isPinned = isPinned
     )
 
     private fun MemberEntity.toDomain() = Member(
@@ -784,7 +1063,19 @@ class LedgerRepository(
         colorIndex = colorIndex,
         isSelf = isSelf,
         isArchived = isArchived,
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        upiId = upiId
+    )
+
+    private fun ExpenseTemplateEntity.toDomain() = ExpenseTemplate(
+        id = id,
+        groupId = groupId,
+        title = title,
+        category = runCatching { ExpenseCategory.valueOf(categoryName) }.getOrDefault(ExpenseCategory.OTHER),
+        amountMinor = amountMinor,
+        currencyCode = currencyCode,
+        paidByMemberId = paidByMemberId,
+        createdAtEpochMs = createdAtEpochMs
     )
 
     private fun FxRateEntity.toDomain() = FxRate(

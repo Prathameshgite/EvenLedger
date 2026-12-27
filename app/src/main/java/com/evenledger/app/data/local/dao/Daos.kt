@@ -11,6 +11,7 @@ import androidx.room.Update
 import com.evenledger.app.data.local.entity.ExpenseEntity
 import com.evenledger.app.data.local.entity.ExpensePayerEntity
 import com.evenledger.app.data.local.entity.ExpenseSplitEntity
+import com.evenledger.app.data.local.entity.ExpenseTemplateEntity
 import com.evenledger.app.data.local.entity.FxRateEntity
 import com.evenledger.app.data.local.entity.GroupEntity
 import com.evenledger.app.data.local.entity.ItemizedRowEntity
@@ -39,7 +40,7 @@ data class ExpenseWithRelations(
 
 @Dao
 interface GroupDao {
-    @Query("SELECT * FROM groups ORDER BY isArchived ASC, updatedAtEpochMs DESC")
+    @Query("SELECT * FROM groups ORDER BY isArchived ASC, isPinned DESC, updatedAtEpochMs DESC")
     fun observeAllGroups(): Flow<List<GroupEntity>>
 
     @Query("SELECT * FROM groups ORDER BY id ASC")
@@ -62,6 +63,9 @@ interface GroupDao {
 
     @Query("UPDATE groups SET isArchived = :archived, updatedAtEpochMs = :updatedAt WHERE id = :groupId")
     suspend fun updateArchived(groupId: Long, archived: Boolean, updatedAt: Long)
+
+    @Query("UPDATE groups SET isPinned = :pinned, updatedAtEpochMs = :updatedAt WHERE id = :groupId")
+    suspend fun updatePinned(groupId: Long, pinned: Boolean, updatedAt: Long)
 
     @Query("UPDATE groups SET updatedAtEpochMs = :updatedAt WHERE id = :groupId")
     suspend fun touchGroup(groupId: Long, updatedAt: Long)
@@ -183,4 +187,22 @@ interface SettlementDao {
 
     @Query("DELETE FROM settlements WHERE id = :settlementId")
     suspend fun deleteSettlement(settlementId: Long)
+}
+
+@Dao
+interface ExpenseTemplateDao {
+    @Query("SELECT * FROM expense_templates WHERE groupId = :groupId ORDER BY createdAtEpochMs ASC, id ASC")
+    fun observeTemplatesForGroup(groupId: Long): Flow<List<ExpenseTemplateEntity>>
+
+    @Query("SELECT * FROM expense_templates ORDER BY id ASC")
+    suspend fun getAllTemplatesOnce(): List<ExpenseTemplateEntity>
+
+    @Query("SELECT * FROM expense_templates WHERE id = :templateId")
+    suspend fun getTemplateOnce(templateId: Long): ExpenseTemplateEntity?
+
+    @Insert
+    suspend fun insertTemplate(template: ExpenseTemplateEntity): Long
+
+    @Query("DELETE FROM expense_templates WHERE id = :templateId")
+    suspend fun deleteTemplate(templateId: Long)
 }

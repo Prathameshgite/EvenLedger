@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class EvenLedgerBackupPayload(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtEpochMs: Long,
     val groups: List<BackupGroup>
 )
@@ -20,10 +20,13 @@ data class BackupGroup(
     val simplifyDebts: Boolean,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
+    val budgetBaseMinor: Long? = null,
+    val isPinned: Boolean = false,
     val members: List<BackupMember>,
     val fxRates: List<BackupFxRate>,
     val expenses: List<BackupExpense>,
-    val settlements: List<BackupSettlement>
+    val settlements: List<BackupSettlement>,
+    val templates: List<BackupTemplate> = emptyList()
 )
 
 @Serializable
@@ -33,7 +36,18 @@ data class BackupMember(
     val colorIndex: Int,
     val isSelf: Boolean,
     val isArchived: Boolean,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val upiId: String? = null
+)
+
+@Serializable
+data class BackupTemplate(
+    val title: String,
+    val categoryName: String,
+    val amountMinor: Long,
+    val currencyCode: String,
+    val paidByMemberLocalId: Long? = null,
+    val createdAtEpochMs: Long
 )
 
 @Serializable
@@ -108,7 +122,7 @@ object JsonBackupSerializer {
 
     fun decode(raw: String): EvenLedgerBackupPayload {
         val parsed = json.decodeFromString<EvenLedgerBackupPayload>(raw)
-        require(parsed.schemaVersion == 1) {
+        require(parsed.schemaVersion == 1 || parsed.schemaVersion == 2) {
             "Unsupported backup schema version: ${parsed.schemaVersion}"
         }
         return parsed

@@ -14,7 +14,9 @@ data class GroupEntity(
     val isArchived: Boolean,
     val simplifyDebts: Boolean,
     val createdAtEpochMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val budgetBaseMinor: Long? = null,
+    val isPinned: Boolean = false
 )
 
 @Entity(
@@ -36,7 +38,8 @@ data class MemberEntity(
     val colorIndex: Int,
     val isSelf: Boolean,
     val isArchived: Boolean,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val upiId: String? = null
 )
 
 @Entity(
@@ -196,5 +199,28 @@ data class SettlementEntity(
     val originalAmountMinor: Long,
     val settledDateEpochDay: Long,
     val note: String,
+    val createdAtEpochMs: Long
+)
+
+@Entity(
+    tableName = "expense_templates",
+    foreignKeys = [
+        ForeignKey(
+            entity = GroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("groupId")]
+)
+data class ExpenseTemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val groupId: Long,
+    val title: String,
+    val categoryName: String,
+    val amountMinor: Long,
+    val currencyCode: String,
+    val paidByMemberId: Long?,
     val createdAtEpochMs: Long
 )

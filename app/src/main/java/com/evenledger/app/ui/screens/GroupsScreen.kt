@@ -25,11 +25,14 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.evenledger.app.domain.format.MoneyFormatter
 import com.evenledger.app.domain.model.GroupOverview
+import com.evenledger.app.ui.components.BudgetProgressBar
 import com.evenledger.app.ui.components.EmptyStateCard
 import com.evenledger.app.ui.components.GlassFilterPill
 import com.evenledger.app.ui.components.GlassSearchBar
@@ -68,6 +72,7 @@ fun GroupsScreen(
     isDualPane: Boolean,
     onSearchChange: (String) -> Unit,
     onToggleArchived: (Boolean) -> Unit,
+    onTogglePinGroup: (Long, Boolean) -> Unit,
     onSelectGroup: (Long) -> Unit,
     onOpenNewGroup: () -> Unit,
     onLoadSampleData: () -> Unit,
@@ -279,6 +284,7 @@ fun GroupsScreen(
                             GroupOverviewCard(
                                 overview = overview,
                                 isSelected = isDualPane && uiState.selectedGroupId == overview.group.id,
+                                onTogglePin = { onTogglePinGroup(overview.group.id, !overview.group.isPinned) },
                                 onClick = { onSelectGroup(overview.group.id) }
                             )
                         }
@@ -422,53 +428,103 @@ private fun OverallBalanceHero(groups: List<GroupOverview>) {
 private fun GroupOverviewCard(
     overview: GroupOverview,
     isSelected: Boolean,
+    onTogglePin: () -> Unit,
     onClick: () -> Unit
 ) {
+    val budget = overview.group.budgetBaseMinor
     GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = RoundedCornerShape(22.dp),
         selected = isSelected,
         onClick = onClick
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            GroupIconBadge(icon = overview.group.icon, size = 44.dp)
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = overview.group.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val expenseLabel = if (overview.expenseCount == 1) "1 exp." else "${overview.expenseCount} exp."
-                Text(
-                    text = "${overview.memberCount}p • $expenseLabel • ${
-                        MoneyFormatter.formatMinor(
-                            overview.totalSpendBaseMinor,
-                            overview.group.baseCurrencyCode
+                GroupIconBadge(icon = overview.group.icon, size = 44.dp)
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = overview.group.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                    }",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                        if (overview.group.isPinned && overview.group.isArchived) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Pinned group",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    val expenseLabel = if (overview.expenseCount == 1) "1 exp." else "${overview.expenseCount} exp."
+                    Text(
+                        text = "${overview.memberCount}p • $expenseLabel • ${
+                            MoneyFormatter.formatMinor(
+                                overview.totalSpendBaseMinor,
+                                overview.group.baseCurrencyCode
+                            )
+                        }",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    NetBalanceBadge(
+                        netMinor = overview.selfNetBalanceBaseMinor,
+                        currencyCode = overview.group.baseCurrencyCode
+                    )
+                    if (!overview.group.isArchived) {
+                        IconButton(
+                            onClick = onTogglePin,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (overview.group.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                contentDescription = if (overview.group.isPinned) "Unpin group" else "Pin group",
+                                tint = if (overview.group.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            NetBalanceBadge(
-                netMinor = overview.selfNetBalanceBaseMinor,
-                currencyCode = overview.group.baseCurrencyCode
-            )
+            if (budget != null && budget > 0L) {
+                BudgetProgressBar(
+                    spentMinor = overview.totalSpendBaseMinor,
+                    budgetMinor = budget,
+                    currencyCode = overview.group.baseCurrencyCode,
+                    compact = true
+                )
+            }
         }
     }
 }

@@ -4,8 +4,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +24,6 @@ import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,17 +48,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.evenledger.app.BuildConfig
 import com.evenledger.app.domain.model.CurrencyCatalog
 import com.evenledger.app.domain.model.ThemeMode
 import com.evenledger.app.ui.components.CurrencyPickerSheet
 import com.evenledger.app.ui.theme.GlassCard
 import com.evenledger.app.ui.theme.GlassGradientButton
+import com.evenledger.app.ui.theme.GlassModalCard
+import com.evenledger.app.ui.theme.LiquidGlassSegmentedBar
+import com.evenledger.app.ui.theme.LiquidSegmentItem
 import com.evenledger.app.ui.theme.LocalGlassTokens
 import com.evenledger.app.ui.viewmodel.SettingsUiState
 
@@ -74,6 +76,7 @@ fun SettingsScreen(
     onExportJsonBackup: (android.content.Context, android.net.Uri) -> Unit,
     onRestoreJsonBackup: (android.content.Context, android.net.Uri) -> Unit,
     onClearMessage: () -> Unit,
+    onModalVisibilityChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +84,14 @@ fun SettingsScreen(
     var showCurrencyPicker by remember { mutableStateOf(false) }
     var pendingRestoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val tokens = LocalGlassTokens.current
+
+    val anyModalOpen = showCurrencyPicker || pendingRestoreUri != null
+    LaunchedEffect(anyModalOpen) {
+        onModalVisibilityChange(anyModalOpen)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onModalVisibilityChange(false) }
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage
@@ -198,58 +209,22 @@ fun SettingsScreen(
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Theme", style = MaterialTheme.typography.labelLarge)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(50))
-                                        .background(tokens.secondaryChipFill)
-                                        .border(1.dp, tokens.secondaryChipBorder, RoundedCornerShape(50))
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    ThemeMode.entries.forEach { mode ->
-                                        val selected = uiState.preferences.themeMode == mode
+                                val themeItems = remember {
+                                    ThemeMode.entries.map { mode ->
                                         val label = when (mode) {
                                             ThemeMode.SYSTEM -> "System"
                                             ThemeMode.LIGHT -> "Light"
                                             ThemeMode.DARK -> "Dark"
                                         }
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(50))
-                                                .then(
-                                                    if (selected) Modifier
-                                                        .background(
-                                                            MaterialTheme.colorScheme.primaryContainer.copy(
-                                                                alpha = if (tokens.isDark) 0.85f else 0.94f
-                                                            )
-                                                        )
-                                                        .border(
-                                                            1.dp,
-                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                                            RoundedCornerShape(50)
-                                                        )
-                                                    else Modifier
-                                                )
-                                                .clickable { onSetThemeMode(mode) }
-                                                .padding(vertical = 10.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1
-                                            )
-                                        }
+                                        LiquidSegmentItem(label = label)
                                     }
                                 }
+                                LiquidGlassSegmentedBar(
+                                    items = themeItems,
+                                    selectedIndex = uiState.preferences.themeMode.ordinal,
+                                    onSelect = { idx -> onSetThemeMode(ThemeMode.entries[idx]) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
 
                             Row(
@@ -409,24 +384,42 @@ fun SettingsScreen(
     }
 
     if (pendingRestoreUri != null) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { pendingRestoreUri = null },
-            title = { Text("Restore from backup?") },
-            text = {
-                Text("Restoring replaces your current local groups and expenses with the contents of the selected JSON backup.")
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val uri = pendingRestoreUri
-                    pendingRestoreUri = null
-                    if (uri != null) onRestoreJsonBackup(context, uri)
-                }) {
-                    Text("Restore")
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            GlassModalCard(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("Restore from backup?", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Restoring replaces your current local groups and expenses with the contents of the selected JSON backup.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancel") }
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Button(onClick = {
+                            val uri = pendingRestoreUri
+                            pendingRestoreUri = null
+                            if (uri != null) onRestoreJsonBackup(context, uri)
+                        }) {
+                            Text("Restore")
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancel") }
             }
-        )
+        }
     }
 }

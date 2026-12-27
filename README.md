@@ -18,8 +18,9 @@
 - **Visual Insights:** Category breakdown donut chart and per-member *Paid vs. Fair Share* comparison bars.
 - **Unlimited Exports & Backups:** Share WhatsApp-ready text summaries, printable multi-page PDF Settlement Reports, RFC-4180 formula-safe CSV spreadsheets, and portable JSON backup/restore via Storage Access Framework.
 - **Receipt Photo Attachments:** Attach local receipt images through the privacy-preserving Android Photo Picker (no storage or camera permissions required).
-- **Animated Launch Reveal & Adaptive Glass UI:** Cold-launch brand reveal, Alpine Mint Light & Obsidian Aurora Dark frosted-glass themes, Material You Dynamic Color toggle, floating pill navigation dock on phones, and navigation rail + two-pane Master-Detail layouts on foldables and tablets.
-- **Zero Permissions:** Declares **no** `INTERNET`, `ACCESS_NETWORK_STATE`, camera, contacts, location, notification, or storage permissions.
+- **Liquid-Glass UI & Motion:** Finger-draggable floating bottom capsule synced 1:1 with **Groups ↔ Settings** swiping, matching sliding glass capsules on tabs and theme switcher, **Gaussian-blurred modal backdrops** behind high-opacity frosted cards, aurora parallax drift, and animated brand intro shimmer.
+- **Daily Essentials (100% Offline):** Optional **Friend UPI Copy Helper** (1-tap Copy UPI ID & exact amount), **swipe right to duplicate / swipe left to delete with Undo**, **Quick Bill templates** for recurring flatmate bills, **trip/monthly budget progress bars** (emerald / amber / coral), and **pinned favorite groups**.
+- **Seamless Upgrades & Zero Permissions:** Safe Room `1 → 2` migration and `v1/v2` JSON backup compatibility. Declares **no** `INTERNET`, `ACCESS_NETWORK_STATE`, camera, contacts, location, notification, or storage permissions.
 
 ---
 
@@ -33,9 +34,9 @@
 | :---: | :---: | :---: | :---: |
 | ![Balances](docs/screenshots/phone/04_balances_light.png) | ![Charts](docs/screenshots/phone/05_charts_fx_light.png) | ![Add Expense](docs/screenshots/phone/06_add_expense_light.png) | ![Settings](docs/screenshots/phone/07_settings_dark.png) |
 
-| Foldable Dual-Pane (Light) | Tablet Dual-Pane (Light) | Tablet Portrait (Dark) |
-| :---: | :---: | :---: |
-| ![Foldable](docs/screenshots/foldable/02_home_light.png) | ![Tablet](docs/screenshots/tablet/02_home_light.png) | ![Tablet Dark](docs/screenshots/tablet/09_rotated_dark.png) |
+| Foldable Dual-Pane (Light) | Tablet Dual-Pane (Light) | Blurred New Group (Dark) | UPI Copy Helper (Light) |
+| :---: | :---: | :---: | :---: |
+| ![Foldable](docs/screenshots/foldable/02_home_light.png) | ![Tablet](docs/screenshots/tablet/02_home_light.png) | ![New Group](docs/screenshots/phone/10_new_group_blur_dark.png) | ![UPI Copy](docs/screenshots/phone/11_settle_upi_blur_light.png) |
 
 ---
 
