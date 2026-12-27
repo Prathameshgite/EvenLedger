@@ -27,3 +27,6 @@ service-account*.json
 *.hprof
 *.apk
 *.aab
+hs_err_pid*.log
+replay_pid*.log
+debug_*.png

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer ledger page card -->
+    <path
+        android:fillColor="#F5FBF8"
+        android:pathData="M31,26h46c2.76,0 5,2.24 5,5v46c0,2.76 -2.24,5 -5,5H31c-2.76,0 -5,-2.24 -5,-5V31c0,-2.76 2.24,-5 5,-5z" />
+    <!-- Vertical split divider -->
+    <path
+        android:fillColor="#124E41"
+        android:pathData="M52.5,33h3v42h-3z" />
+    <!-- Balanced double ledger bars (even equals glyph + entry lines) -->
+    <path
+        android:fillColor="#124E41"
+        android:pathData="M34,42h13v5h-13z" />
+    <path
+        android:fillColor="#124E41"
+        android:pathData="M34,53h13v5h-13z" />
+    <path
+        android:fillColor="#1D8A68"
+        android:pathData="M34,64h13v4h-13z" />
+    <!-- Right column balanced check bars -->
+    <path
+        android:fillColor="#1D8A68"
+        android:pathData="M61,42h13v5h-13z" />
+    <path
+        android:fillColor="#124E41"
+        android:pathData="M61,53h13v5h-13z" />
+    <path
+        android:fillColor="#E07A5F"
+        android:pathData="M61,64h13v4h-13z" />
+</vector>
